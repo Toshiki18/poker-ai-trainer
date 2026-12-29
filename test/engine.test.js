@@ -58,6 +58,10 @@ E.act(G,'raise',200);G.turn=0;const s=seed,x=E.analyze(G,0,{sims:4000,rng});seed
 {const G=E.create(Array(9).fill('x')),v={};for(let h=0;h<3000;h++){E.newHand(G,rng);const inn=new Set;while(G.phase==='play'&&!G.street&&G.turn>=0){const i=G.turn,d=E.decide(G,i,{sims:200,bluff:0,caution:2,rng});if(d.a==='raise'||(d.a==='call'&&d.r.call))inn.add(i);E.act(G,d.a,d.to)}
 G.p.forEach((_,i)=>{const k=E.posName(G.btn,9,i);(v[k]??=[0,0])[0]+=inn.has(i);v[k][1]++})}
 const q=k=>v[k][0]/v[k][1];console.log('9人卓の参加率',Object.keys(v).map(k=>k+' '+(q(k)*100).toFixed(0)+'%').join('、'));assert(q('UTG')<q('HJ')&&q('HJ')<q('CO')&&q('CO')<q('BTN'))}
+// 一歩手前の手の判定と、場面を選ぶブラフ(相手が多いフロップではほとんどしない)
+assert.equal(E.draw(C('Ah 5h'),C('Kh 9h 2c')),2);assert.equal(E.draw(C('9s 8d'),C('7h 6c 2s')),2);assert.equal(E.draw(C('9s 8d'),C('7h 5c 2s')),1);assert.equal(E.draw(C('As 8d'),C('Kh 5c 2s')),0);assert.equal(E.draw(C('9s 8d'),C('7h 6c 2s 3d Kd')),0);
+{const c={1:[0,0],4:[0,0]};const G=E.create(Array(10).fill('x'));G.flopN=6;for(let h=0;h<1500;h++){if(h%2)G.p.length=2;else while(G.p.length<10)G.p.push({name:'x',stack:10000,buy:10000});if(G.btn>=G.p.length)G.btn=0;E.newHand(G,rng);while(G.phase==='play'){if(G.turn<0){E.deal(G);continue}const d=E.decide(G,G.turn,{sims:120,bluff:.2,caution:2,rng});
+if(G.street&&d.r.best.a!=='raise'){const k=d.r.opps===1?1:d.r.opps>3?4:0;if(k){c[k][1]++;c[k][0]+=d.trick==='bluff'}}E.act(G,d.a,d.to,d.trick)}}const a=c[1][0]/c[1][1],b=c[4][0]/c[4][1];assert(a>.05&&b<.02,`${a} ${b}`)}
 // 人数変更でチップが引き継がれる
 {const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
 

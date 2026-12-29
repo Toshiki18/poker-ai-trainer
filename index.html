@@ -110,17 +110,20 @@ dialog button{width:100%;margin-top:8px}
 #tabs b{display:block;font-size:17px;font-weight:900}#tabs [aria-pressed=true]{background:var(--rail);color:#fff}
 #rBoard{display:flex;gap:4px;--w:38px;margin:10px 0 6px;min-height:52px}#rBoard .new{outline:3px solid var(--hot)}#rBoard p{align-self:center;font-size:14px}
 #rNote{font-size:14px;margin-bottom:4px}
-#rHands{list-style:none;padding:0;margin:0;font-size:14px}#rHands li{cursor:pointer;display:grid;grid-template-columns:52px 58px 1fr 44px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
-#rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}#rHands small{font-size:13px;color:var(--soft)}#rHands .me{background:#dcebed}
+#rHands{list-style:none;padding:0;margin:0;font-size:14px}#rHands li{cursor:pointer;display:grid;grid-template-columns:56px 58px 1fr 48px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+#rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}#dRep h3{margin:12px 0 4px;font-size:15px;font-weight:900}#rActs{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.35}
+#rActs li{display:grid;grid-template-columns:104px 1fr auto;gap:8px;padding:6px 4px;border-top:1px solid var(--line)}#rActs li[data-v]{cursor:pointer}#rActs small{font-size:13px;color:var(--soft)}#rActs li>:last-child{text-align:right}
+#rActs .up b{color:#a63014}#rActs .me{background:#dcebed}#rActs i{font-style:normal;font-weight:700;color:#a63014}#rActs i.ok{color:#126b35}#rActs .fold{color:var(--soft)}
+#rHands small{font-size:13px;color:var(--soft)}#rHands .me{background:#dcebed}
 </style>
 <dialog id="dRep"><div class="nav"><button id="rPrev" aria-label="前のハンド">‹</button><div><h2 id="rT"></h2><p id="rSub"></p></div><button id="rNext" aria-label="次のハンド">›</button></div>
 <div id="who" role="group" aria-label="勝率を見る参加者"></div><div id="rMine"></div><div id="mode" role="group" aria-label="勝率の種類"><button data-m="1">人数と席を考慮(平均50%)</button><button data-m="0">単純な勝率</button></div><p id="key"><span><i style="background:#1766c9"></i>推定(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際(全員の手札が判明)</span></p>
 <svg id="chart" role="img" aria-label="ラウンドごとの勝率の推移"></svg><div id="tabs"></div>
-<div id="rBoard"></div><p id="rNote"></p><ul id="rHands"></ul><button data-close class="go">閉じる</button></dialog>
+<div id="rBoard"></div><p id="rNote"></p><h3>実際の行動</h3><ol id="rActs"></ol><h3>手札と実際の勝率</h3><ul id="rHands"></ul><button data-close class="go">閉じる</button></dialog>
 <dialog id="dSet"><h2>設定 <small id="ver" style="font-size:13px;font-weight:500;color:var(--soft)"></small></h2>
 <label>プリフロップの参加人数 <span id="oN"></span><input type="range" id="sN" min="2" max="10" step="1"><small>手札を配る人数(あなたを含む)。次のハンドから変わります。</small></label>
 <label>フロップに進む人数の目安 <span id="oF"></span><input type="range" id="sF" min="2" max="6" step="1"><small>増やすと、AIは最善手ならフォールドする手でも、安ければコールします。次のハンドから変わります。</small></label>
-<label>ブラフの確率 <span id="oBluff"></span><input type="range" id="sBluff" min="0" max="40" step="5"><small>この確率で、AIは最善手と逆の動きをします。弱い手でレイズ、強い手でチェックやコールだけ。</small></label>
+<label>ブラフの多さ <span id="oBluff"></span><input type="range" id="sBluff" min="0" max="40" step="5"><small>AIが弱い手で強気に出たり、強い手を隠したりする多さです。相手が少ない、もうすぐ役ができるなど、効きやすい場面ほど多く、悪い場面ではほとんどしません。</small></label>
 <label>AIのオールイン <span id="oShove"></span><input type="range" id="sShove" min="0" max="2" step="1"><small>少なくするほど、AIは特に強い手でしか大きく賭けません。</small></label>
 <label>AIが動く速さ <span id="oSpeed"></span><input type="range" id="sSpeed" min="0" max="3" step="1"></label>
 <label><input type="checkbox" id="sHint">ヒントを常に表示</label>
@@ -195,7 +198,7 @@ function newHand(G,rng=Math.random){
   // rp, ro: 他人から見たハンドの範囲(手札の順位 / 場札込みの順位の上位何割か)
   // 足りなくなったら買い足す。AIは50BB未満か300BB超なら100BBに戻し、短いチップでの苦しまぎれのオールインや、深くなりすぎるのを防ぐ
   G.p.forEach((p,i)=>{if(p.stack<BB||(i&&(p.stack<START/2||p.stack>START*3))){p.buy+=START-p.stack;p.stack=START}Object.assign(p,{cards:[deck.pop(),deck.pop()],bet:0,inv:0,folded:false,acted:false,last:'',kind:'',rp:1,ro:1,tricks:[],won:0,start:p.stack,shown:false})});
-  Object.assign(G,{deck,board:[],street:0,cur:BB,minRaise:BB,raises:0,phase:'play',result:null});
+  Object.assign(G,{deck,board:[],street:0,cur:BB,minRaise:BB,raises:0,lead:-1,phase:'play',result:null});
   const s=(G.btn+(n===2?0:1))%n,b=(s+1)%n;
   put(G.p[s],SB);G.p[s].last='SB '+SB;put(G.p[b],BB);G.p[b].last='BB '+BB;G.turn=b;next(G);return G;
 }
@@ -216,7 +219,7 @@ function act(G,a,to,trick){
     put(p,L.call);p.last=!L.call?'チェック':p.stack?'コール':'オールイン';
   }else{
     if(!L.canRaise||!(to>=L.min&&to<=L.max))throw Error('レイズ額が不正です');
-    const bet=!G.cur,by=to-G.cur;put(p,to-p.bet);G.cur=to;G.raises++;
+    const bet=!G.cur,by=to-G.cur;put(p,to-p.bet);G.cur=to;G.raises++;G.lead=i;
     if(by>=G.minRaise){G.minRaise=by;G.p.forEach(q=>{if(q!==p)q.acted=false})}
     if(pre)p.rp=Math.min(p.rp,wide*(G.raises===1?1:G.raises===2?.22:.08));else p.ro=Math.min(p.ro,G.raises===1?.38:.18);
     p.last=(!p.stack?'全 ':bet?'ベット ':'レイズ ')+to;
@@ -320,7 +323,42 @@ function choose(opts,join){
   if(join&&rest.length&&top(rest).ev>-BB)return top(rest);
   return top(opts);
 }
-// AIの行動。bluff の確率で最善手と逆の動きをする
+// あと1枚でフラッシュやストレートになる手か(0: なし、1: ストレートに1種類、2: フラッシュか、ストレートに2種類以上)
+function draw(cards,board){
+  if(board.length<3||board.length>4)return 0;
+  const all=[...cards,...board],mask=a=>a.reduce((m,c)=>m|1<<(c>>2),0),m=mask(all),bm=mask(board);
+  for(let k=0;k<4;k++)if(all.filter(c=>(c&3)===k).length===4&&cards.some(c=>(c&3)===k))return 2;
+  if(STR[m]>=0)return 0;let n=0;for(let k=0;k<13;k++)if(!(m>>k&1)&&STR[m|1<<k]>STR[bm|1<<k])n++;
+  return Math.min(2,n);
+}
+// ブラフを仕掛ける確率。設定した確率に、場面の良さを掛ける(悪い場面ならほぼ0)
+function bluffChance(G,i,r,b,up,rate){
+  const p=G.p[i],m=r.opps,pot0=pot(G);
+  // 最善手より大きく損をする見積もりなら控える
+  let w=Math.exp(-Math.max(0,b.ev-up.ev)/(pot0*.2+BB*.3));
+  if(!G.street){
+    // プリフロップ: 基準に少し届かない手で、後ろの席から仕掛ける
+    const edge=r.rank/(r.std||standard(G,i,G.raises));if(edge>1.5||G.raises>1)return 0;
+    w*=G.raises?(m===1?1.5:m===2?.5:.1):m<4?1.5:m===4?.6:.1;
+    if(G.p.some((q,j)=>j!==i&&!q.folded&&q.acted&&q.kind==='call'))w*=.3; // すでにコールした人がいる
+    return Math.min(.8,rate*w);
+  }
+  if(m>2)w*=m===3?.25:.05;else w*=(m===1?2.2:1)*(G.street===1?1:1.5); // 相手が降りやすいターンとリバーを多めにする
+  const d=draw(p.cards,G.board);w*=d===2?1.8:d===1?1.2:.8;
+  if(r.eq>.45&&!d)w*=.3;         // そこそこ勝てる手は、賭けずに見せ合うほうがよい
+  if(r.call)w*=.4;               // 相手のベットへのレイズは控えめに
+  else if(r.seat===1)w*=1.3;     // 全員がチェックして最後の番
+  if(G.lead===i)w*=1.6;          // 前のラウンドまで攻めていれば、続けて賭けても自然に見える
+  // 一度仕掛けたら続ける
+  if(p.tricks.includes('bluff')&&!r.call&&m<3&&rate)return Math.min(.75,.45*Math.exp(-Math.max(0,b.ev-up.ev)/(pot0*.4+BB))+rate*w);
+  return Math.min(.8,rate*w);
+}
+// 強い手をわざと弱く見せる場面の良さ。相手が少なく、まだ賭ける機会が残っているときだけ
+function trapWeight(G,i,r){
+  if(G.street===3&&(r.seat===1||r.call))return 0;
+  return(r.opps===1?1.5:r.opps===2?.7:.1)*(r.eq>.75?1.5:.3)*[.4,1,.25,.3][G.street];
+}
+// AIの行動。bluff の確率をもとに、場面を選んで最善手と逆の動きをする
 // caution はオールインの控えめさ(0: 期待値どおり、1: 控えめ、2: かなり控えめ)。
 // 残りチップの半分以上を入れるレイズと、同じラウンドの3回目以降のレイズは、推定勝率が strong 以上のときだけ。
 // 半分以上を入れるコールは、必要な勝率を spare 以上回るときだけにする
@@ -329,11 +367,9 @@ function decide(G,i,{sims=700,bluff=.1,caution=0,rng=Math.random}={}){
   const ok=o=>{if(!caution||o.a==='fold')return true;const big=o.to-p.bet>=p.stack/2;
     return o.a==='raise'?!(big||G.raises>1)||r.eq>=strong:!big||!r.call||r.eq>=r.need+spare};
   const b=choose(r.opts.filter(ok),r.join);
-  if(rng()<bluff){
-    const up=r.opts.find(o=>o.a==='raise'&&!(caution&&o.to-p.bet>=p.stack/2));
-    if(b.a==='raise')return{a:'call',trick:'trap',r};
-    if((b.a==='fold'||!r.call)&&up&&G.raises<(!G.street&&loose(G)?1:3))return{a:'raise',to:up.to,trick:'bluff',r};
-  }
+  const rate=bluff,up=r.opts.filter(o=>o.a==='raise'&&!(caution&&o.to-p.bet>=p.stack/2)).reduce((x,y)=>x&&x.ev>=y.ev?x:y,null);
+  if((b.a==='fold'||!r.call)&&b.a!=='raise'&&up&&G.raises<(!G.street&&loose(G)?1:3)&&rng()<bluffChance(G,i,r,b,up,rate))return{a:'raise',to:up.to,trick:'bluff',r};
+  if(b.a==='raise'&&rng()<rate*trapWeight(G,i,r))return{a:'call',trick:'trap',r};
   // 目安の人数があるとき: 安ければ広めにコールし、再レイズは特に強い手だけにする
   const q=PRE[G.p[i].cards[0]*52+G.p[i].cards[1]],w=G.street?0:loose(G);
   if(w&&r.call<=LIMIT&&((b.a==='fold'&&q<=w)||(b.a==='raise'&&G.raises&&q>.035)))return{a:'call',r};
@@ -353,13 +389,13 @@ function realEquities(hands,board,dead=[],rng=Math.random){
   else for(let k=0;k<20000;k++){for(let j=0;j<5;j++){const q=j+Math.floor(rng()*(rest.length-j));[rest[j],rest[q]]=[rest[q],rest[j]];b[j]=rest[j]}one()}
   return[...w].map(x=>x/t);
 }
-return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,line,standard,place,posName,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
+return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,line,standard,draw,place,posName,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='7'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='8'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -452,8 +488,10 @@ const ST=['プリフロップ','フロップ','ターン','リバー'];
 // リプレイ用の記録。ラウンドの始めに、それぞれの視点で、その時点に分かる情報だけの推定勝率を残す
 function mark(){const G=st.G,c=st.rec;if(!c||G.phase==='end'||c.st.length>G.street)return;
   const all=G.p.map((_,i)=>E.analyze(G,i,{sims:i?1000:3000,bluff:st.cfg.bluff/100}));
-  c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),...Object.fromEntries(['eq','seat'].map((k,_,a)=>[k==='eq'?'est':k,all.map(x=>x[k])])),acts:{}})}
-function note(i,trick){const c=st.rec;if(!c)return;const p=st.G.p[i],a=c.st[c.st.length-1].acts;(a[i]??=[]).push(p.last.replace('全 ','オールイン ')+(trick==='bluff'?'(ブラフ)':trick==='trap'?'(わな)':''))}
+  c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),...Object.fromEntries(['eq','seat'].map((k,_,a)=>[k==='eq'?'est':k,all.map(x=>x[k])])),acts:{},log:[]})}
+function note(i,trick){const c=st.rec;if(!c)return;const p=st.G.p[i],a=c.st[c.st.length-1].acts;const t=p.last.replace('全 ','オールイン '),e={i,t,k:p.kind,pot:E.pot(st.G)};(a[i]??=[]).push(t);
+  if(trick)e.trick=trick;if(!i){const v=st.rev[st.rev.length-1];if(!v.ok)e.best=v.best;else e.ok=1}
+  c.st[c.st.length-1].log.push(e)}
 function archive(){const G=st.G,c=st.rec;if(!c)return;c.board=[...G.board];c.nets=G.p.map(p=>p.stack-p.start);c.win=G.result.map(r=>r.i);st.hist.push(c);st.hist=st.hist.slice(-30);st.rec=null}
 function after(){if(st.G.phase==='end'){st.stats.n++;skip=false;archive()}else mark();save();draw();go()}
 function step(){const G=st.G;
@@ -496,6 +534,8 @@ const realAt=(c,k,v)=>{const s=c.st[k],in_=s.live.includes(v),key=in_?'live':v;s
 function openRep(i){if(!st.hist.length)return;const fresh=!$('dRep').open,who=fresh?'':st.hist[ri]?.names[rv];
   ri=i;rs=0;rv=Math.max(0,st.hist[i].names.indexOf(who));if(fresh)$('dRep').showModal();drawRep();showWho()}
 function showWho(){const w=$('who'),b=w.children[rv];w.scrollLeft=b.offsetLeft-w.offsetLeft-(w.clientWidth-b.offsetWidth)/2}
+// 選んでいる人が、そのラウンドで最後に取った行動
+const did=x=>{const a=x.acts[rv]||[];return a.length?a[a.length-1].replace(/[ (].*/,''):x.live.includes(rv)?'行動なし':'降りた後'};
 function drawRep(){
   const c=st.hist[ri],s=c.st[rs],n=rs?rs+2:0,{ids,eq}=realAt(c,rs,rv),out=c.st.findIndex(x=>!x.live.includes(rv)),foldAt=c.st.findIndex(x=>(x.acts[rv]||[]).some(t=>t.startsWith('フォールド'))),net=c.nets?c.nets[rv]:rv?null:c.net;
   const est=estAt(c,rs,rv),prev=rs?estAt(c,rs-1,rv):null,x0=$('who').scrollLeft;
@@ -504,12 +544,21 @@ function drawRep(){
   for(const b of $('mode').children)b.setAttribute('aria-pressed',(b.dataset.m==='1')===adjOn());
   $('who').innerHTML=c.names.map((t,i)=>`<button data-v="${i}" aria-pressed="${i===rv}">${i?robot(BOTS.findIndex(b=>b[0]===t)+1):'<i>YOU</i>'}${t}</button>`).join('');$('who').scrollLeft=x0;
   $('rMine').innerHTML=c.cards[rv].map(card).join('')+`<p><b>${c.names[rv]}</b> ・ ${E.posName(c.btn,c.names.length,rv)}${net==null?'':` ・ 収支 ${sg(net)}`}<br>${foldAt<0?'最後まで残る':ST[foldAt]+'でフォールド'}</p>`;
-  $('tabs').innerHTML=ST.map((t,k)=>{const x=c.st[k],e=x?estAt(c,k,rv):null;return`<button data-k="${k}" aria-pressed="${k===rs}" ${x?'':'disabled'}>${t}<b>${e==null?'–':pc(e)}</b>${x?`実際 ${pc(realAt(c,k,rv).own)}`:'なし'}</button>`}).join('');
+  $('tabs').innerHTML=ST.map((t,k)=>{const x=c.st[k],e=x?estAt(c,k,rv):null;return`<button data-k="${k}" aria-pressed="${k===rs}" ${x?'':'disabled'}>${t}<b>${e==null?'–':pc(e)}</b>${x?`実際 ${pc(realAt(c,k,rv).own)}<br>${did(x)}`:'なし'}</button>`}).join('');
   $('rBoard').innerHTML=n?c.board.slice(0,n).map((x,k)=>card(x).replace('class="k',`class="k${k>=(rs>1?n-1:0)?' new':''}`)).join(''):'<p>場札はまだありません。</p>';
   const opp=ids.length-1,diff=prev==null?0:Math.round(est*100)-Math.round(prev*100);
   $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人で${c.names[rv]}は${order(E.place(c.btn,c.names.length,rv,s.live))}。${est==null?'前の版で記録したハンドのため、AIの推定勝率はありません。':prev!=null?`推定は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:adjOn()?'50%なら平均的な強さです。':`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?`${c.names[rv]}は降りています(降りなかった場合の勝率)。`:''}`;
-  $('rHands').innerHTML=ids.map((i,z)=>({i,z})).sort((a,b)=>eq[b.z]-eq[a.z]).map(({i,z})=>`<li data-v="${i}" class="${s.live.includes(i)?'':'gone'} ${i===rv?'me':''}"><span>${c.names[i]}<br><small>${E.posName(c.btn,c.names.length,i)}</small></span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+'<br>':''}${(s.acts[i]||[]).join(' → ')}</span><b>${pc(eq[z])}</b></li>`).join('');
-  drawChart();
+  $('rHands').innerHTML=ids.map((i,z)=>({i,z})).sort((a,b)=>eq[b.z]-eq[a.z]).map(({i,z})=>`<li data-v="${i}" class="${s.live.includes(i)?'':'gone'} ${i===rv?'me':''}"><span>${c.names[i]}<br><small>${E.posName(c.btn,c.names.length,i)}</small></span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+' ':''}${s.live.includes(i)?'':'(降りた後)'}</span><b>${pc(eq[z])}</b></li>`).join('');
+  drawActs(c,s);drawChart();
+}
+// そのラウンドの行動を、起きた順に並べる。選んでいる人以外のフォールドが続いたら1行にまとめる
+function drawActs(c,s){
+  const n=c.names.length,at=i=>`${c.names[i]} <small>${E.posName(c.btn,n,i)}</small>`,rows=[];
+  if(!rs){const sb=(c.btn+(n===2?0:1))%n;rows.push({i:sb,t:'SB '+E.SB},{i:(sb+1)%n,t:'BB '+E.BB})}
+  if(s.log)rows.push(...s.log);else for(const i of s.live)for(const t of s.acts[i]||[])rows.push({i,t,k:t.startsWith('フォールド')?'fold':''});
+  const out=[];for(const e of rows){const l=out[out.length-1];if(e.k==='fold'&&e.i!==rv&&e.i&&l?.group)l.group.push(e.i);else out.push(e.k==='fold'&&e.i!==rv&&e.i?{group:[e.i]}:e)}
+  $('rActs').innerHTML=(s.log?'':'<li><small>前の版の記録のため、順番は分かりません。</small></li>')+(out.map(e=>e.group?`<li class="fold"><span>${e.group.length>1?e.group.length+'人':at(e.group[0])}</span><span>フォールド${e.group.length>1?`<br><small>${e.group.map(i=>c.names[i]).join('、')}</small>`:''}</span><span></span></li>`
+    :`<li data-v="${e.i}" class="${e.i===rv?'me':''} ${e.k==='raise'?'up':''}"><span>${at(e.i)}</span><span><b>${e.t}</b>${e.trick?` <i>${e.trick==='bluff'?'ブラフ':'わな'}</i>`:''}${e.best?`<br><i>最善は${e.best}</i>`:e.ok?' <i class="ok">良い判断</i>':''}</span><small>${e.pot&&e.k!=='fold'?'ポット '+nf(e.pot):''}</small></li>`).join('')||'<li><small>全員オールインのため、行動はありません。</small></li>');
 }
 function drawChart(){
   const g=$('chart'),W=g.clientWidth,c=st.hist[ri];if(!W||!c)return;
@@ -525,7 +574,7 @@ $('bRep').onclick=$('bRep2').onclick=()=>openRep(st.hist.length-1);$('rPrev').on
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){rs=+b.dataset.k;drawRep();$('tabs').children[rs].focus()}};
 const choose=e=>{const b=e.target.closest('[data-v]');if(!b)return;const far=b.tagName==='LI';rv=+b.dataset.v;drawRep();if(far)showWho();else $('who').children[rv].focus({preventScroll:true})};
 $('mode').onclick=e=>{const b=e.target.closest('button');if(b){st.cfg.adj=b.dataset.m==='1';save();drawRep()}};
-$('who').onclick=choose;$('rHands').onclick=choose;
+$('who').onclick=choose;$('rHands').onclick=$('rActs').onclick=choose;
 $('chart').onclick=e=>{const k=Math.min(3,Math.max(0,Math.floor(e.offsetX/$('chart').clientWidth*4)));if(st.hist[ri].st[k]){rs=k;drawRep()}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(load):load(hot?.data);
