@@ -395,7 +395,7 @@ if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='8'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='9'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -490,8 +490,8 @@ function mark(){const G=st.G,c=st.rec;if(!c||G.phase==='end'||c.st.length>G.stre
   const all=G.p.map((_,i)=>E.analyze(G,i,{sims:i?1000:3000,bluff:st.cfg.bluff/100}));
   c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),...Object.fromEntries(['eq','seat'].map((k,_,a)=>[k==='eq'?'est':k,all.map(x=>x[k])])),acts:{},log:[]})}
 function note(i,trick){const c=st.rec;if(!c)return;const p=st.G.p[i],a=c.st[c.st.length-1].acts;const t=p.last.replace('全 ','オールイン '),e={i,t,k:p.kind,pot:E.pot(st.G)};(a[i]??=[]).push(t);
-  if(trick)e.trick=trick;if(!i){const v=st.rev[st.rev.length-1];if(!v.ok)e.best=v.best;else e.ok=1}
-  c.st[c.st.length-1].log.push(e)}
+  if(trick)e.trick=trick;if(!i){const v=st.rev[st.rev.length-1];if(v&&!v.ok)e.best=v.best;else if(v)e.ok=1}
+  c.st[c.st.length-1].log?.push(e)} // 前の版で始めたラウンドには log がない
 function archive(){const G=st.G,c=st.rec;if(!c)return;c.board=[...G.board];c.nets=G.p.map(p=>p.stack-p.start);c.win=G.result.map(r=>r.i);st.hist.push(c);st.hist=st.hist.slice(-30);st.rec=null}
 function after(){if(st.G.phase==='end'){st.stats.n++;skip=false;archive()}else mark();save();draw();go()}
 function step(){const G=st.G;
