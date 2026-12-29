@@ -199,7 +199,7 @@ const blindsOk=(sb,bb)=>Number.isInteger(sb)&&Number.isInteger(bb)&&sb>=1&&bb>=2
 const limit=G=>8*G.bb; // プリフロップで「安い勝負」とみなす上限
 // 賭け額をそろえる単位。BB 100 なら 50
 const unit=bb=>[500,250,100,50,25,10,5].find(u=>u*2<=bb&&bb%u===0)||1;
-const seatOf=name=>({name,stack:START,buy:START});
+const seatOf=name=>({name,stack:START,buy:START,re:0}); // re: 買い足した回数
 function create(names){return{p:names.map(seatOf),btn:-1,hand:0,phase:'end',flopN:0,sb:50,bb:100}}
 // 卓の人数を変える。残る人のチップはそのまま。ハンドの合間に呼ぶ
 function resize(G,names){G.p=names.map(x=>G.p.find(p=>p.name===x)||seatOf(x));if(G.btn>=names.length)G.btn=names.length-1}
@@ -210,7 +210,7 @@ function newHand(G,rng=Math.random){
   G.btn=G.btn<0?Math.floor(rng()*n):(G.btn+1)%n;G.hand++;
   // rp, ro: 他人から見たハンドの範囲(手札の順位 / 場札込みの順位の上位何割か)
   // 足りなくなったら買い足す。AIは50BB未満か300BB超なら100BBに戻し、短いチップでの苦しまぎれのオールインや、深くなりすぎるのを防ぐ
-  G.p.forEach((p,i)=>{if(p.stack<G.bb||(i&&(p.stack<START/2||p.stack>START*3))){p.buy+=START-p.stack;p.stack=START}Object.assign(p,{cards:[deck.pop(),deck.pop()],bet:0,inv:0,folded:false,acted:false,last:'',kind:'',rp:1,ro:1,tricks:[],won:0,start:p.stack,shown:false})});
+  G.p.forEach((p,i)=>{if(p.stack<G.bb||(i&&(p.stack<START/2||p.stack>START*3))){if(p.stack<START)p.re=(p.re||0)+1;p.buy+=START-p.stack;p.stack=START}Object.assign(p,{cards:[deck.pop(),deck.pop()],bet:0,inv:0,folded:false,acted:false,last:'',kind:'',rp:1,ro:1,tricks:[],won:0,start:p.stack,shown:false})});
   Object.assign(G,{deck,board:[],street:0,cur:G.bb,minRaise:G.bb,raises:0,lead:-1,leadBluff:false,phase:'play',result:null});
   const s=(G.btn+(n===2?0:1))%n,b=(s+1)%n;
   put(G.p[s],G.sb);G.p[s].last='SB '+G.sb;put(G.p[b],G.bb);G.p[b].last='BB '+G.bb;G.turn=b;next(G);return G;
@@ -408,7 +408,7 @@ if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='16'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='17'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -418,6 +418,7 @@ let st={G:null,cfg:{bluff:10,speed:1,hint:false,show:true,n:10,flop:2,shove:0,sb
 const load=d=>{try{d=d?.G?d:JSON.parse(localStorage.getItem(KEY))}catch{d=null}
   if(d?.G?.p?.length>1)st={...st,...d,cfg:{...st.cfg,...d.cfg}};
   const first=st.stats.hotN==null;st.stats={...fresh(),...st.stats};if(first)for(const c of st.hist)tally(c); // 残っている記録からも数える
+  if(st.G)st.G.p.forEach((p,i)=>p.re??=i?0:Math.max(0,Math.round((p.buy-E.START)/E.START))); // 以前の版では回数がないので、自分の分は総額から求める
   if(st.G){st.G.sb??=50;st.G.bb??=100} // 以前の版の保存データ
   if(!st.G){st.G=E.create(names());start()}else{draw();go()}};
 const names=()=>['あなた',...BOTS.slice(0,st.cfg.n-1).map(b=>b[0])];
@@ -451,7 +452,7 @@ function draw(){
   $('me').className=me.folded?'out':'';$('mine').innerHTML=me.cards.map(card).join('');
   const made=G.board.length?E.catName(E.evaluate([...me.cards,...G.board])):'';
   const live=G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pl=me.folded||live.length<2?'':`(${order(E.place(G.btn,G.p.length,0,live))})`;
-  $('info').innerHTML=`あなた ・ ${posAt(0)}${G.street||!pl?pl:''}${G.btn===0?'<span class="d">D</span>':''}<br><b>${nf(me.stack)}</b><br>${[made,me.last].filter(Boolean).join(' ・ ')}`;
+  $('info').innerHTML=`あなた ・ ${posAt(0)}${G.street||!pl?pl:''}${G.btn===0?'<span class="d">D</span>':''}<br><b>${nf(me.stack)}</b>${me.re?` ・ リバイ ${me.re}回`:''}<br>${[made,me.last].filter(Boolean).join(' ・ ')}`;
   $('play').hidden=!my;$('wait').hidden=my||end;$('end').hidden=!end;
   if(my)drawPlay();
   if(!my&&!end){$('waitT').textContent=me.folded?'降りました。AI同士の勝負が続いています。':G.turn>0?`${G.p[G.turn].name}が考えています`:'次のカードを配ります';$('bSkip').textContent=me.folded?'結果まで飛ばす':'自分の番まで飛ばす'}
@@ -561,7 +562,7 @@ function advance(){const G=st.G;
   after()}
 function go(){clearTimeout(timer);const G=st.G;if(G.phase==='end'||G.turn===0){skip=false;return}
   timer=setTimeout(step,skip?0:DELAY[st.cfg.speed]*(G.turn<0?1.3:G.p[0].folded?.5:1))}
-function start(){scrollTo(0,0);st.rev=[];ana=null;skip=false;const G=st.G;if(G.p.length!==st.cfg.n)E.resize(G,names());G.flopN=st.cfg.flop;G.sb=st.cfg.sb;G.bb=st.cfg.bb;E.newHand(G);
+function start(){scrollTo(0,0);st.rev=[];ana=null;skip=false;const G=st.G;if(G.p.length!==st.cfg.n)E.resize(G,names());G.flopN=st.cfg.flop;G.sb=st.cfg.sb;G.bb=st.cfg.bb;const re=G.p[0].re;E.newHand(G);if(G.p[0].re>re)toast(`チップが足りなくなったので、${nf(E.START)}に買い足しました(リバイ ${G.p[0].re}回目)。`);
   st.rec={hand:G.hand,sb:G.sb,bb:G.bb,names:G.p.map(p=>p.name),btn:G.btn,cards:G.p.map(p=>[...p.cards]),st:[]};mark();save();draw();go()}
 
 let tt=0;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2200)};
@@ -587,9 +588,9 @@ $('dSet').oninput=()=>{st.cfg={...st.cfg,...blinds(),shove:+$('sShove').value,n:
 $('dSet').onclick=e=>{const b=e.target.closest('[data-for]');if(!b)return;const i=$(b.dataset.for),d=i.dataset;
   i.value=Math.min(+d.max,Math.max(+d.min,+i.value+b.dataset.d*d.step));i.dispatchEvent(new Event('input',{bubbles:true}))};
 $('dSet').onclose=draw;
-$('bStats').onclick=()=>{const s=st.stats,p=st.G.p[0],net=p.stack+(st.G.phase==='end'?0:p.inv)-p.buy;
-  $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ブラフ破り<small>AIのブラフに立ち向かって、ポットを取ったハンドの数。</small>',s.caught],['ブラフ成功<small>負けている手で攻めて、相手を全員降ろしたハンドの数。</small>',s.bluffed],['ナイスフォールド<small>続けたくなる手でも、実際は不利だと見て降りたハンドの数。</small>',s.nice],['勝率70%以上で負けた回数<small>実際の勝率(全員の手札が判明)が一度でも70%以上になり、最後に手札を見せ合ったハンドが対象。</small>',`${s.hotL}回 / ${s.hotN}回`],['推定勝率70%以上で負けた回数<small>あなたから見た見積もりでの集計。</small>',`${s.estL}回 / ${s.estN}回`],['良い判断1回あたりの利益<small>選んだ手の期待値の平均。フォールドは0と数えます。</small>',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain/s.gainN).toFixed(1)}BB`:'まだなし'],['良い判断の利益の合計',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain).toFixed(1)}BB`:'まだなし'],['ミス1回あたりの損失<small>最善手の期待値との差の平均。</small>',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
-  $('bReset').textContent='成績とチップをリセット';$('dStats').showModal()};
+$('bStats').onclick=()=>{const s=st.stats,p=st.G.p[0],net=p.stack+(st.G.phase==='end'?0:p.inv)-p.buy,ai=st.G.p.slice(1).filter(q=>q.re);
+  $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],[`リバイの回数<small>チップがBB未満になり、買い足した回数。${p.re?`買い足した額の合計は ${nf(p.buy-E.START)}。`:''}通算収支からは差し引いてあります。</small>`,p.re+'回'],['AIの買い足し<small>AIは残りが半分を切ると買い足します。'+(ai.length?ai.map(q=>`${q.name} ${q.re}回`).join('、'):'')+'</small>',ai.reduce((x,q)=>x+q.re,0)+'回'],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ブラフ破り<small>AIのブラフに立ち向かって、ポットを取ったハンドの数。</small>',s.caught],['ブラフ成功<small>負けている手で攻めて、相手を全員降ろしたハンドの数。</small>',s.bluffed],['ナイスフォールド<small>続けたくなる手でも、実際は不利だと見て降りたハンドの数。</small>',s.nice],['勝率70%以上で負けた回数<small>実際の勝率(全員の手札が判明)が一度でも70%以上になり、最後に手札を見せ合ったハンドが対象。</small>',`${s.hotL}回 / ${s.hotN}回`],['推定勝率70%以上で負けた回数<small>あなたから見た見積もりでの集計。</small>',`${s.estL}回 / ${s.estN}回`],['良い判断1回あたりの利益<small>選んだ手の期待値の平均。フォールドは0と数えます。</small>',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain/s.gainN).toFixed(1)}BB`:'まだなし'],['良い判断の利益の合計',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain).toFixed(1)}BB`:'まだなし'],['ミス1回あたりの損失<small>最善手の期待値との差の平均。</small>',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('bReset').textContent='成績とチップをリセット';$('dStats').showModal();$('dStats').scrollTop=0};
 $('bReset').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='もう一度押すとリセット';return}
   st.stats=fresh();st.hist=[];st.G=E.create(names());$('dStats').close();start()};
 $('dStats').onclose=()=>delete $('bReset').dataset.sure;

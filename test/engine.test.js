@@ -68,6 +68,8 @@ assert.deepEqual([2,3,30,100,200,1000].map(E.unit),[1,1,10,50,100,500]);
 for(const [sb,bb]of[[1,2],[33,77],[100,100],[100,200],[500,1000]])for(const n of [2,6,10]){const G=E.create(Array(n).fill('x'));for(let h=0;h<60;h++){G.sb=sb;G.bb=bb;E.newHand(G,rng);assert.equal(E.pot(G),sb+bb);assert.equal(G.cur,bb);const T=G.p.reduce((s,p)=>s+p.stack+p.inv,0);let k=0;while(G.phase==='play'){assert(++k<900);if(G.turn<0){E.deal(G);assert(G.phase==='end'||G.minRaise===bb);continue}const d=E.decide(G,G.turn,{sims:60,caution:2,rng});E.act(G,d.a,d.to,d.trick)}assert.equal(G.p.reduce((s,p)=>s+p.stack,0),T)}}
 // 深さが同じなら、ブラインドの額が違っても同じ判断になる
 {const f=(sb,bb,stack)=>{seed=77;const G=E.create(Array(6).fill('x'));G.p.forEach(p=>p.stack=stack);G.btn=0;G.sb=sb;G.bb=bb;E.newHand(G,rng);const a=E.analyze(G,G.turn,{rng});return a.opts.map(o=>[o.a,(o.to||0)/bb,+(o.ev/bb).toFixed(6)])};assert.deepEqual(f(50,100,10000),f(100,200,20000))}
+// リバイの回数: BB未満で買い足し、BBちょうどなら買い足さない。勝ちすぎたAIを戻す分は数えない
+{const G=E.create(['me','a','b','c']);G.p[0].stack=99;G.p[1].stack=4999;G.p[2].stack=30001;E.newHand(G,rng);assert.deepEqual(G.p.map(p=>p.re),[1,1,0,0]);assert.equal(G.p[0].buy,10000+9901);G.phase='end';G.p.forEach(p=>{p.stack=p===G.p[0]?100:10000});E.newHand(G,rng);assert.equal(G.p[0].re,1)}
 // 人数変更でチップが引き継がれる
 {const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
 
