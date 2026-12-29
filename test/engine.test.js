@@ -62,6 +62,12 @@ const q=k=>v[k][0]/v[k][1];console.log('9人卓の参加率',Object.keys(v).map(
 assert.equal(E.draw(C('Ah 5h'),C('Kh 9h 2c')),2);assert.equal(E.draw(C('9s 8d'),C('7h 6c 2s')),2);assert.equal(E.draw(C('9s 8d'),C('7h 5c 2s')),1);assert.equal(E.draw(C('As 8d'),C('Kh 5c 2s')),0);assert.equal(E.draw(C('9s 8d'),C('7h 6c 2s 3d Kd')),0);
 {const c={1:[0,0],4:[0,0]};const G=E.create(Array(10).fill('x'));G.flopN=6;for(let h=0;h<1500;h++){if(h%2)G.p.length=2;else while(G.p.length<10)G.p.push({name:'x',stack:10000,buy:10000});if(G.btn>=G.p.length)G.btn=0;E.newHand(G,rng);while(G.phase==='play'){if(G.turn<0){E.deal(G);continue}const d=E.decide(G,G.turn,{sims:120,bluff:.2,caution:2,rng});
 if(G.street&&d.r.best.a!=='raise'){const k=d.r.opps===1?1:d.r.opps>3?4:0;if(k){c[k][1]++;c[k][0]+=d.trick==='bluff'}}E.act(G,d.a,d.to,d.trick)}}const a=c[1][0]/c[1][1],b=c[4][0]/c[4][1];assert(a>.05&&b<.02,`${a} ${b}`)}
+// ブラインド: 範囲の判定、額をそろえる単位、チップの保存、強制ベットの額
+assert(E.blindsOk(50,100)&&E.blindsOk(100,100)&&E.blindsOk(1,2)&&!E.blindsOk(200,100)&&!E.blindsOk(0,100)&&!E.blindsOk(500,1001)&&!E.blindsOk(1.5,3));
+assert.deepEqual([2,3,30,100,200,1000].map(E.unit),[1,1,10,50,100,500]);
+for(const [sb,bb]of[[1,2],[33,77],[100,100],[100,200],[500,1000]])for(const n of [2,6,10]){const G=E.create(Array(n).fill('x'));for(let h=0;h<60;h++){G.sb=sb;G.bb=bb;E.newHand(G,rng);assert.equal(E.pot(G),sb+bb);assert.equal(G.cur,bb);const T=G.p.reduce((s,p)=>s+p.stack+p.inv,0);let k=0;while(G.phase==='play'){assert(++k<900);if(G.turn<0){E.deal(G);assert(G.phase==='end'||G.minRaise===bb);continue}const d=E.decide(G,G.turn,{sims:60,caution:2,rng});E.act(G,d.a,d.to,d.trick)}assert.equal(G.p.reduce((s,p)=>s+p.stack,0),T)}}
+// 深さが同じなら、ブラインドの額が違っても同じ判断になる
+{const f=(sb,bb,stack)=>{seed=77;const G=E.create(Array(6).fill('x'));G.p.forEach(p=>p.stack=stack);G.btn=0;G.sb=sb;G.bb=bb;E.newHand(G,rng);const a=E.analyze(G,G.turn,{rng});return a.opts.map(o=>[o.a,(o.to||0)/bb,+(o.ev/bb).toFixed(6)])};assert.deepEqual(f(50,100,10000),f(100,200,20000))}
 // 人数変更でチップが引き継がれる
 {const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
 
