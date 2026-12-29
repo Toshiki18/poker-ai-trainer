@@ -1,6 +1,6 @@
 // 番号は index.html の VERSION とそろえる。上げると、開いている画面も新しい版に切り替わる
 // ページはネット優先(ブラウザに残った古いコピーは使わない)、画像などは保存済み優先。オフラインでも動く
-const C='poker-ai-trainer-12',FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
+const C='poker-ai-trainer-13',FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   const old=(await caches.keys()).filter(x=>x.startsWith('poker-ai-trainer-')&&x!==C);
