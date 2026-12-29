@@ -24,16 +24,25 @@ assert(Math.abs(r.eq-want)<.015,`AA vs ${n-1}: ${r.eq}`);assert.equal(r.best.a,'
 {const G=E.create(Array(10).fill('x'));E.newHand(G,rng);const i=G.turn,s=seed,a=E.analyze(G,i,{rng});G.p.forEach((p,j)=>{if(j!==i)p.cards=[0,1]});G.deck=[];seed=s;assert.deepEqual(E.analyze(G,i,{rng}),a)}
 
 // 全員AIで対戦し、チップの合計が変わらないことを毎手確認
-const run=(hands,bluff)=>{const G=E.create(Array(10).fill('x'));const c={vpip:0,pfr:0,flop:0,show:0,tricks:0,dec:0,ms:0,max:0,allin:0,pot:0};
+const run=(hands,bluff,n=10,flopN=0)=>{const G=E.create(Array(n).fill('x'));G.flopN=flopN;let seen=0;const c={vpip:0,pfr:0,flop:0,show:0,tricks:0,dec:0,ms:0,max:0,allin:0,pot:0};
 for(let h=0;h<hands;h++){if(G.p[0].stack>30000)G.p[0].stack=10000;E.newHand(G,rng);const total=G.p.reduce((s,p)=>s+p.stack+p.inv,0),v=new Set,r=new Set;let k=0;
-  while(G.phase==='play'){assert(++k<400);if(G.turn<0){E.deal(G);if(G.street===1)c.flop++;continue}
+  while(G.phase==='play'){assert(++k<400);if(G.turn<0){E.deal(G);if(G.street===1){c.flop++;seen+=G.p.filter(p=>!p.folded).length}continue}
     const i=G.turn,t=performance.now(),d=E.decide(G,i,{sims:300,bluff,rng}),e=performance.now()-t;c.ms+=e;c.max=Math.max(c.max,e);c.dec++;if(d.trick)c.tricks++;
     if(!G.street){if(d.a==='raise')r.add(i);if(d.a==='raise'||(d.a==='call'&&d.r.call))v.add(i)}
     E.act(G,d.a,d.to,d.trick);if(G.phase==='play')assert.equal(G.p.reduce((s,p)=>s+p.stack+p.inv,0),total)}
   assert.equal(G.p.reduce((s,p)=>s+p.stack,0),total);assert(G.p.every(p=>p.stack>=0&&Number.isInteger(p.stack)));
   c.vpip+=v.size;c.pfr+=r.size;c.pot+=G.total;if(G.p.some(p=>p.shown))c.show++;if(G.p.some(p=>!p.folded&&!p.stack||p.inv>=p.start))c.allin++}
-const f=x=>(x*100).toFixed(1)+'%';console.log(`ブラフ${f(bluff)}: 参加率 ${f(c.vpip/hands/10)} プリフロップレイズ率 ${f(c.pfr/hands/10)} フロップ到達 ${f(c.flop/hands)} ショーダウン ${f(c.show/hands)} オールイン ${f(c.allin/hands)} 平均ポット ${(c.pot/hands/100).toFixed(1)}BB 逆の動き ${f(c.tricks/c.dec)} 1手 ${(c.ms/c.dec).toFixed(1)}ms(最大${c.max.toFixed(0)}ms)`);return{vpip:c.vpip/hands/10,allin:c.allin/hands}};
+const f=x=>(x*100).toFixed(1)+'%';console.log(`${n}人 目安${flopN||'なし'} ブラフ${f(bluff)}: フロップの人数 ${(seen/c.flop).toFixed(1)} 参加率 ${f(c.vpip/hands/n)} プリフロップレイズ率 ${f(c.pfr/hands/n)} フロップ到達 ${f(c.flop/hands)} ショーダウン ${f(c.show/hands)} オールイン ${f(c.allin/hands)} 平均ポット ${(c.pot/hands/100).toFixed(1)}BB 逆の動き ${f(c.tricks/c.dec)} 1手 ${(c.ms/c.dec).toFixed(1)}ms(最大${c.max.toFixed(0)}ms)`);return{seen:seen/c.flop,vpip:c.vpip/hands/n,allin:c.allin/hands}};
 for(const b of [0,.1]){const r=run(500,b);assert(r.vpip>.1&&r.vpip<.35,'参加率');assert(r.allin<.25,'オールインが多すぎる')}run(200,.4);
+// 人数を変えても動き、目安を上げるとフロップに進む人数が増える
+for(const n of [2,3,6])run(300,.1,n);
+for(const [n,t]of[[10,3],[10,4],[10,5],[10,6],[6,3],[6,4],[6,6]]){const r=run(300,.1,n,t);assert(Math.abs(r.seen-t)<.7,`目安${t}人に対して${r.seen}`)}
+// 手札が分かっているときの勝率: AA対KKは約82%、フロップでKのセットに逆転されると約8%
+{const a=C('As Ah'),k=C('Ks Kh');const p=E.realEquity([a,k],[],[],rng);assert(Math.abs(p-.82)<.015,p);
+const q=E.realEquity([a,k],C('Kd 7c 2s'));assert(q>.07&&q<.1,q);assert(Math.abs(q+E.realEquity([k,a],C('Kd 7c 2s'))-1)<1e-9);assert.equal(E.realEquity([a,k],C('Kd 7c 2s 3h 9d')),0)}
+// 人数変更でチップが引き継がれる
+{const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
+
 // 無作為な行動でも壊れない
 {const G=E.create(Array(10).fill('x'));for(let h=0;h<5000;h++){E.newHand(G,rng);const T=G.p.reduce((s,p)=>s+p.stack+p.inv,0);let k=0;while(G.phase==='play'){assert(++k<900);if(G.turn<0){E.deal(G);continue}const L=E.legal(G),x=rng();if(x<.25&&L.canRaise)E.act(G,'raise',rng()<.3?L.max:L.min+Math.floor(rng()**3*(L.max-L.min)));else E.act(G,x<.45&&L.call?'fold':'call')}assert.equal(G.p.reduce((s,p)=>s+p.stack,0),T)}}
 console.log('すべて合格');
