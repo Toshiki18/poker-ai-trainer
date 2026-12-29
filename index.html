@@ -408,12 +408,12 @@ if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='15'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='16'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
 // gain と gainN は良い判断の期待値の合計(BB)と回数。途中の版で加えたので、回数は good と別に数える
-const fresh=()=>({n:0,dec:0,good:0,loss:0,gain:0,gainN:0,caught:0,nice:0,hotN:0,hotL:0,estN:0,estL:0});
+const fresh=()=>({n:0,dec:0,good:0,loss:0,gain:0,gainN:0,caught:0,nice:0,bluffed:0,hotN:0,hotL:0,estN:0,estL:0});
 let st={G:null,cfg:{bluff:10,speed:1,hint:false,show:true,n:10,flop:2,shove:0,sb:50,bb:100},stats:fresh(),rev:[],hist:[],rec:null},timer=0,skip=false,ana=null;
 const load=d=>{try{d=d?.G?d:JSON.parse(localStorage.getItem(KEY))}catch{d=null}
   if(d?.G?.p?.length>1)st={...st,...d,cfg:{...st.cfg,...d.cfg}};
@@ -505,12 +505,20 @@ const praise=ev=>{const s=st.stats;s.good++;s.gain+=ev/st.G.bb;s.gainN++};
 // 結果が分かってから、見積もりの最善手と違っても良い判断に数え直すもの
 //  ブラフ破り: AIのブラフに立ち向かい、そのポットを取った
 //  ナイスフォールド: 続けたくなる手だったが、実際の勝率はコールに必要な勝率に届いていなかった
+//  ブラフ成功: 実際には負けている手で攻め、最後は相手を全員降ろした。途中のラウンドから攻めていた分も含める
 function rejudge(){
-  const G=st.G,s=st.stats,logs=(st.rec?.st||[]).flatMap(x=>x.log||[]).filter(e=>!e.i),hit={};
-  st.rev.forEach((v,k)=>{const tag=v.vs>0&&G.p[0].won&&!G.p[v.vs].won?'caught':v.fq!=null&&v.fq<v.need?'nice':'';if(!tag)return;
+  const G=st.G,s=st.stats,logs=(st.rec?.st||[]).flatMap(x=>x.log||[]).filter(e=>!e.i),hit={},stole=G.p[0].won>0&&!G.p.some(p=>p.shown)&&st.rev[st.rev.length-1]?.bq!==undefined;
+  st.rev.forEach((v,k)=>{const tag=v.vs>0&&G.p[0].won&&!G.p[v.vs].won?'caught':v.fq!=null&&v.fq<v.need?'nice':stole&&v.bq!=null?'bluffed':'';if(!tag)return;
     hit[tag]=v[tag]=true;if(!v.ok){v.ok=true;v.turned=true;s.loss=Math.max(0,s.loss-v.loss);praise(v.ev)}
     if(logs.length===st.rev.length){delete logs[k].best;logs[k].ok=1;logs[k][tag]=1}});
   for(const t in hit)s[t]++;
+}
+// 攻めた時点で実際には負けていれば、その勝率を返す(勝っていれば null)。
+// プリフロップは、参加の目安に届かない手か、最善手がレイズではなかったときだけ調べる
+function bluffEquity(r){
+  const G=st.G;if(!G.street&&r.best.a==='raise'&&!(r.std&&r.rank>r.std))return null;
+  const ids=G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),q=E.realEquities(ids.map(i=>G.p[i].cards),G.board,G.p.filter(p=>p.folded).flatMap(p=>p.cards));
+  return Math.max(...q.slice(1))>q[0]?q[0]:null;
 }
 // フォールドした時点の実際の勝率。相手は、そのラウンドで賭けている人だけ。プリフロップはレイズされたときだけ調べる
 function foldEquity(r){
@@ -524,7 +532,7 @@ function play(a,to){
     ok=r.std?(a==='fold')===(r.best.a==='fold')?cheap:Math.abs(r.rank-r.std)<edge:cheap;
   // vs: コールやレイズで立ち向かった相手のベットがブラフなら、その相手の番号(結果が出るまで本人には見せない)
   const vs=r.call&&a!=='fold'&&st.G.raises&&st.G.leadBluff?st.G.lead:-1;
-  st.rev.push({s:st.G.street,pos:posAt(0),seat:r.seat,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,bev:r.best.ev,ok,vs,fq:a==='fold'?foldEquity(r):null,loss:ok?0:loss*100/st.G.bb});
+  st.rev.push({s:st.G.street,pos:posAt(0),seat:r.seat,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,bev:r.best.ev,ok,vs,fq:a==='fold'?foldEquity(r):null,...(a==='raise'?{bq:bluffEquity(r)}:{}),loss:ok?0:loss*100/st.G.bb});
   const s=st.stats;s.dec++;if(ok)praise(mine.ev);else s.loss+=loss*100/st.G.bb; // 損失は BB 100 に換算してためる
   ana=null;const G=st.G;E.act(G,a,to);note(0);after();
 }
@@ -532,7 +540,7 @@ function drawEnd(){
   const me=st.G.p[0],d=me.stack-me.start;
   $('endT').textContent=`このハンドの収支 ${sg(d)}`;
   const bt=st.hist[st.hist.length-1]?.beat;
-  $('rev').innerHTML=(bt?`<li><b>逆転負け</b> ${ST[bt.s]}では実際の勝率が${pc(bt.q)}ありました。</li>`:'')+(st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.caught?'ブラフ破り(良い判断)':r.nice?'ナイスフォールド(良い判断)':r.ok?'良い判断':`最善は${r.best}`}</b>${r.turned||r.nice?`<br>${r.turned?`見積もりでの最善は${r.best}でしたが、`:''}${r.nice?`実際の勝率は${pc(r.fq)}で、コールに必要な${pc(r.need)}に届いていませんでした。`:'相手のブラフを見破りました。'}`:''}<br>${r.adj==null?'':`補正勝率 ${pc(r.adj)} ・ `}単純な勝率 ${pc(r.eq)}${r.n?`(${r.n}人)`:''}${r.need?` / 必要 ${pc(r.need)}`:''}${r.std?`<br>手札は上位${top(r.rank)}(${r.pos||''}${r.pos?'の':''}参加の目安 ${top(r.std)})`:''}<br>期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>');
+  $('rev').innerHTML=(bt?`<li><b>逆転負け</b> ${ST[bt.s]}では実際の勝率が${pc(bt.q)}ありました。</li>`:'')+(st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.caught?'ブラフ破り(良い判断)':r.nice?'ナイスフォールド(良い判断)':r.bluffed?'ブラフ成功(良い判断)':r.ok?'良い判断':`最善は${r.best}`}</b>${r.turned||r.nice||r.bluffed?`<br>${r.turned?`見積もりでの最善は${r.best}でしたが、`:''}${r.nice?`実際の勝率は${pc(r.fq)}で、コールに必要な${pc(r.need)}に届いていませんでした。`:r.bluffed?`実際の勝率${pc(r.bq)}の負けている手で、相手を降ろしました。`:'相手のブラフを見破りました。'}`:''}<br>${r.adj==null?'':`補正勝率 ${pc(r.adj)} ・ `}単純な勝率 ${pc(r.eq)}${r.n?`(${r.n}人)`:''}${r.need?` / 必要 ${pc(r.need)}`:''}${r.std?`<br>手札は上位${top(r.rank)}(${r.pos||''}${r.pos?'の':''}参加の目安 ${top(r.std)})`:''}<br>期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>');
 }
 const ST=['プリフロップ','フロップ','ターン','リバー'];
 // リプレイ用の記録。ラウンドの始めに、それぞれの視点で、その時点に分かる情報だけの推定勝率を残す
@@ -580,7 +588,7 @@ $('dSet').onclick=e=>{const b=e.target.closest('[data-for]');if(!b)return;const 
   i.value=Math.min(+d.max,Math.max(+d.min,+i.value+b.dataset.d*d.step));i.dispatchEvent(new Event('input',{bubbles:true}))};
 $('dSet').onclose=draw;
 $('bStats').onclick=()=>{const s=st.stats,p=st.G.p[0],net=p.stack+(st.G.phase==='end'?0:p.inv)-p.buy;
-  $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ブラフ破り<small>AIのブラフに立ち向かって、ポットを取ったハンドの数。</small>',s.caught],['ナイスフォールド<small>続けたくなる手でも、実際は不利だと見て降りたハンドの数。</small>',s.nice],['勝率70%以上で負けた回数<small>実際の勝率(全員の手札が判明)が一度でも70%以上になり、最後に手札を見せ合ったハンドが対象。</small>',`${s.hotL}回 / ${s.hotN}回`],['推定勝率70%以上で負けた回数<small>あなたから見た見積もりでの集計。</small>',`${s.estL}回 / ${s.estN}回`],['良い判断1回あたりの利益<small>選んだ手の期待値の平均。フォールドは0と数えます。</small>',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain/s.gainN).toFixed(1)}BB`:'まだなし'],['良い判断の利益の合計',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain).toFixed(1)}BB`:'まだなし'],['ミス1回あたりの損失<small>最善手の期待値との差の平均。</small>',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ブラフ破り<small>AIのブラフに立ち向かって、ポットを取ったハンドの数。</small>',s.caught],['ブラフ成功<small>負けている手で攻めて、相手を全員降ろしたハンドの数。</small>',s.bluffed],['ナイスフォールド<small>続けたくなる手でも、実際は不利だと見て降りたハンドの数。</small>',s.nice],['勝率70%以上で負けた回数<small>実際の勝率(全員の手札が判明)が一度でも70%以上になり、最後に手札を見せ合ったハンドが対象。</small>',`${s.hotL}回 / ${s.hotN}回`],['推定勝率70%以上で負けた回数<small>あなたから見た見積もりでの集計。</small>',`${s.estL}回 / ${s.estN}回`],['良い判断1回あたりの利益<small>選んだ手の期待値の平均。フォールドは0と数えます。</small>',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain/s.gainN).toFixed(1)}BB`:'まだなし'],['良い判断の利益の合計',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain).toFixed(1)}BB`:'まだなし'],['ミス1回あたりの損失<small>最善手の期待値との差の平均。</small>',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
   $('bReset').textContent='成績とチップをリセット';$('dStats').showModal()};
 $('bReset').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='もう一度押すとリセット';return}
   st.stats=fresh();st.hist=[];st.G=E.create(names());$('dStats').close();start()};
@@ -623,7 +631,7 @@ function drawActs(c,s){
   if(s.log)rows.push(...s.log);else for(const i of s.live)for(const t of s.acts[i]||[])rows.push({i,t,k:t.startsWith('フォールド')?'fold':''});
   const out=[];for(const e of rows){const l=out[out.length-1];if(e.k==='fold'&&e.i!==rv&&e.i&&l?.group)l.group.push(e.i);else out.push(e.k==='fold'&&e.i!==rv&&e.i?{group:[e.i]}:e)}
   $('rActs').innerHTML=(s.log?'':'<li><small>前の版の記録のため、順番は分かりません。</small></li>')+(out.map(e=>e.group?`<li class="fold"><span>${e.group.length>1?e.group.length+'人':at(e.group[0])}</span><span>フォールド${e.group.length>1?`<br><small>${e.group.map(i=>c.names[i]).join('、')}</small>`:''}</span><span></span></li>`
-    :`<li data-v="${e.i}" class="${e.i===rv?'me':''} ${e.k==='raise'?'up':''}"><span>${at(e.i)}</span><span><b>${e.t}</b>${e.trick?` <i>${e.trick==='bluff'?'ブラフ':'わな'}</i>`:''}${e.best?`<br><i>最善は${e.best}</i>`:e.ok?` <i class="ok">${e.caught?'ブラフ破り':e.nice?'ナイスフォールド':'良い判断'}</i>`:''}</span><small>${e.pot&&e.k!=='fold'?'ポット '+nf(e.pot):''}</small></li>`).join('')||'<li><small>全員オールインのため、行動はありません。</small></li>');
+    :`<li data-v="${e.i}" class="${e.i===rv?'me':''} ${e.k==='raise'?'up':''}"><span>${at(e.i)}</span><span><b>${e.t}</b>${e.trick?` <i>${e.trick==='bluff'?'ブラフ':'わな'}</i>`:''}${e.best?`<br><i>最善は${e.best}</i>`:e.ok?` <i class="ok">${e.caught?'ブラフ破り':e.nice?'ナイスフォールド':e.bluffed?'ブラフ成功':'良い判断'}</i>`:''}</span><small>${e.pot&&e.k!=='fold'?'ポット '+nf(e.pot):''}</small></li>`).join('')||'<li><small>全員オールインのため、行動はありません。</small></li>');
 }
 function drawChart(){
   const g=$('chart'),W=g.clientWidth,c=st.hist[ri];if(!W||!c)return;
