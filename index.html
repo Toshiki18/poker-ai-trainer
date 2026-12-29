@@ -94,7 +94,7 @@ dialog button{width:100%;margin-top:8px}
 @media(max-height:770px){header{padding:2px 12px}header button{min-height:40px}#top,#mid{line-height:1.2}
 .seat .face{height:29px}.seat svg{width:32px;height:32px}.seat{line-height:1.18}.seat .plate{padding:0 3px;border-width:1px}.seat .act{min-height:16px}.d{top:8px}.col{gap:0}.mini{--w:21px}
 #table{padding:2px 6px}#table::before{inset:26px 30px 2px;border-width:7px;border-radius:70px}#center{gap:4px}#msg{min-height:20px}
-#me{padding:2px 14px 6px}#mine{--w:42px}#info{font-size:13px;line-height:1.25}#panel{padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));min-height:182px}#hint{min-height:40px;margin-bottom:2px}#hint button{min-height:40px}#size{gap:5px;margin-bottom:6px}#amt{margin-bottom:4px}#to{height:38px}#size button{min-height:41px}#acts button{min-height:48px}}
+#me{padding:2px 14px 6px}#mine{--w:42px}#info{font-size:13px;line-height:1.25}#panel{padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));min-height:182px}#hint{min-height:40px;margin-bottom:2px;font-size:13px}#hint p{line-height:1.25}.col .seat .face{height:27px}#hint button{min-height:40px}#size{gap:5px;margin-bottom:6px}#amt{margin-bottom:4px}#to{height:38px}#size button{min-height:41px}#acts button{min-height:48px}}
 </style>
 <style>
 #dRep{width:min(96vw,520px);max-height:94dvh;padding:14px}
@@ -103,6 +103,7 @@ dialog button{width:100%;margin-top:8px}
 #who{display:flex;gap:5px;overflow-x:auto;margin:8px -14px 0;padding:3px 14px}#dRep #who button{flex:none;width:60px;min-height:62px;margin:0;padding:3px 0;font-size:13px;line-height:1.2}
 #who svg,#who i{display:block;width:32px;height:32px;margin:0 auto 1px}#who i{border-radius:50%;background:var(--hot);color:#2b0b03;font:900 13px/32px sans-serif}#who [aria-pressed=true]{background:var(--rail);color:#fff}
 #rMine{display:flex;gap:4px;align-items:center;margin:8px 0;--w:38px}#rMine p{margin-left:8px;font-size:14px;line-height:1.35}#rMine b{font-size:16px}
+#mode{display:grid;grid-template-columns:1.4fr 1fr;gap:4px;margin-bottom:8px}#dRep #mode button{margin:0;min-height:44px;font-size:13px;padding:2px}#mode [aria-pressed=true]{background:var(--rail);color:#fff}
 #key{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px;color:var(--soft)}#key i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:4px}
 #chart{width:100%;height:150px;display:block}#chart text{font:500 13px "Zen Kaku Gothic New","Hiragino Sans",sans-serif;fill:var(--soft)}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#dRep #tabs button{margin:0;padding:5px 0;letter-spacing:-.07em;font-size:13px;line-height:1.35;min-height:74px;border-radius:10px}
@@ -113,7 +114,7 @@ dialog button{width:100%;margin-top:8px}
 #rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}#rHands .me{background:#dcebed}
 </style>
 <dialog id="dRep"><div class="nav"><button id="rPrev" aria-label="前のハンド">‹</button><div><h2 id="rT"></h2><p id="rSub"></p></div><button id="rNext" aria-label="次のハンド">›</button></div>
-<div id="who" role="group" aria-label="勝率を見る参加者"></div><div id="rMine"></div><p id="key"><span><i style="background:#1766c9"></i>推定勝率(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際の勝率(全員の手札が判明)</span></p>
+<div id="who" role="group" aria-label="勝率を見る参加者"></div><div id="rMine"></div><div id="mode" role="group" aria-label="勝率の種類"><button data-m="1">人数を考慮(50%が平均)</button><button data-m="0">単純な勝率</button></div><p id="key"><span><i style="background:#1766c9"></i>推定(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際(全員の手札が判明)</span></p>
 <svg id="chart" role="img" aria-label="ラウンドごとの勝率の推移"></svg><div id="tabs"></div>
 <div id="rBoard"></div><p id="rNote"></p><ul id="rHands"></ul><button data-close class="go">閉じる</button></dialog>
 <dialog id="dSet"><h2>設定 <small id="ver" style="font-size:13px;font-weight:500;color:var(--soft)"></small></h2>
@@ -170,6 +171,11 @@ const PRE=new Float32Array(2704),COMBO=[];{
 const shuffle=(a,rng)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pot=G=>G.p.reduce((s,p)=>s+p.inv,0),alive=G=>G.p.filter(p=>!p.folded);
 
+// プリフロップで参加する手の基準(上位何割までか)。残り人数が少ないほど広い: 10人で16%、6人で28%、3人で61%、2人で95%。
+// 誰かがレイズしていれば絞る(10人なら約半分、2人なら7割)
+const line=(n,raises=0)=>Math.min(1,2.05*Math.pow(n,-1.11))*(raises?.42+.56/n:1);
+// 人数を考慮した勝率。n人の勝率を1対1の勝率に換算し、どの人数でも50%が平均になる
+const adjust=(eq,n)=>eq<=0?0:eq>=1?1:eq*(n-1)/(eq*(n-1)+1-eq);
 const seatOf=name=>({name,stack:START,buy:START});
 function create(names){return{p:names.map(seatOf),btn:-1,hand:0,phase:'end',flopN:0}}
 // 卓の人数を変える。残る人のチップはそのまま。ハンドの合間に呼ぶ
@@ -194,18 +200,18 @@ function legal(G,i=G.turn){
 }
 // a: 'fold' | 'call'(チェックを含む) | 'raise'。to はそのラウンドの合計額
 function act(G,a,to,trick){
-  const i=G.turn,p=G.p[i],L=legal(G),pre=!G.street;
+  const i=G.turn,p=G.p[i],L=legal(G),pre=!G.street,wide=line(alive(G).length);
   if(G.phase!=='play'||i<0)throw Error('手番ではありません');
   if(trick)p.tricks.push(trick);p.kind=a;
   if(a==='fold'){p.folded=true;p.last='フォールド'}
   else if(a==='call'){
-    if(L.call){if(pre)p.rp=Math.min(p.rp,Math.max(G.raises?.3:.55,G.cur<=LIMIT?loose(G):0));else p.ro=Math.min(p.ro,.5)}
+    if(L.call){if(pre)p.rp=Math.min(p.rp,Math.max(G.raises?wide*.65:Math.max(.3,wide*1.3),G.cur<=LIMIT?loose(G):0));else p.ro=Math.min(p.ro,.5)}
     put(p,L.call);p.last=!L.call?'チェック':p.stack?'コール':'オールイン';
   }else{
     if(!L.canRaise||!(to>=L.min&&to<=L.max))throw Error('レイズ額が不正です');
     const bet=!G.cur,by=to-G.cur;put(p,to-p.bet);G.cur=to;G.raises++;
     if(by>=G.minRaise){G.minRaise=by;G.p.forEach(q=>{if(q!==p)q.acted=false})}
-    if(pre)p.rp=Math.min(p.rp,G.raises===1?.2:G.raises===2?.07:.035);else p.ro=Math.min(p.ro,G.raises===1?.38:.18);
+    if(pre)p.rp=Math.min(p.rp,wide*(G.raises===1?1:G.raises===2?.22:.08));else p.ro=Math.min(p.ro,G.raises===1?.38:.18);
     p.last=(!p.stack?'全 ':bet?'ベット ':'レイズ ')+to;
   }
   p.acted=true;next(G);
@@ -267,7 +273,7 @@ function analyze(G,i,{sims=700,bluff=.1,extra=0,rng=Math.random}={}){
       keep:need.map((x,z)=>{if(x<=0)return 99;
         const p=P[opp[z]],was=o.a==='raise'?total:total-x,odds=was/(was+x);
         // すでに強さを見せた相手は簡単には降りない。まだ何もしていない相手は、残りの人数で守りを分担する
-        const solid=(nb?p.ro:p.rp)<.6;return Math.max(solid?(nb?.62:.78):.03,!nb&&x<=LIMIT?loose(G):0,1-Math.pow(1-odds,1/(solid?1:Math.sqrt(k))))})}});
+        const solid=nb?p.ro<.6:p.rp<1;return Math.max(solid?(nb?.62:.78):.03,!nb&&x<=LIMIT?loose(G):0,1-Math.pow(1-odds,1/(solid?1:Math.sqrt(k))))})}});
   const sum=opts.map(()=>0),hx=new Int16Array(m),hy=new Int16Array(m),pc=new Float32Array(m),cmp=new Int8Array(m);let eq=0;
   const others=P.filter((p,j)=>j!==i),realize=nb===5||!me.stack?1:nb?.95:.86;
   for(let t=0;t<sims;t++){
@@ -294,8 +300,17 @@ function analyze(G,i,{sims=700,bluff=.1,extra=0,rng=Math.random}={}){
       sum[o]+=w*(stay&&opts[o].to-me.bet<me.stack&&(L.call||opts[o].a==='raise')?realize:1)-(H-me.inv)}
   }
   opts.forEach((o,k)=>{if(o.a!=='fold')o.ev=sum[k]/sims});
-  const best=opts.filter(o=>!(extra&&o.to===extra&&o.a==='raise'&&opts.length>3)).reduce((x,y)=>y.ev>x.ev?y:x);
-  return{eq:eq/sims,need:L.call/(total+L.call),call:L.call,opts,best,opps:m};
+  // プリフロップで、レイズが1回までの安い勝負なら、参加するかどうかは人数に応じた基準で決める
+  const rank=PRE[me.cards[0]*52+me.cards[1]],std=!nb&&G.raises<2&&L.call>0&&L.call<=LIMIT?line(m+1,G.raises):0,join=std?rank<=std:null;
+  const best=choose(opts.filter(o=>!(extra&&o.to===extra&&o.a==='raise'&&opts.length>3)),join);
+  return{eq:eq/sims,adj:adjust(eq/sims,m+1),need:L.call/(total+L.call),call:L.call,opts,best,opps:m,rank,std,join};
+}
+// 期待値が最大の手を選ぶ。join が false なら降り、true なら大きく損をしない限り降りない
+function choose(opts,join){
+  const top=a=>a.reduce((x,y)=>y.ev>x.ev?y:x),fold=opts.find(o=>o.a==='fold'),rest=opts.filter(o=>o!==fold);
+  if(join===false&&fold)return fold;
+  if(join&&rest.length&&top(rest).ev>-BB)return top(rest);
+  return top(opts);
 }
 // AIの行動。bluff の確率で最善手と逆の動きをする
 // caution はオールインの控えめさ(0: 期待値どおり、1: 控えめ、2: かなり控えめ)。
@@ -305,7 +320,7 @@ function decide(G,i,{sims=700,bluff=.1,caution=0,rng=Math.random}={}){
   const r=analyze(G,i,{sims,bluff,rng}),p=G.p[i],strong=[0,.75,.88][caution],spare=[-1,.1,.22][caution];
   const ok=o=>{if(!caution||o.a==='fold')return true;const big=o.to-p.bet>=p.stack/2;
     return o.a==='raise'?!(big||G.raises>1)||r.eq>=strong:!big||!r.call||r.eq>=r.need+spare};
-  const b=r.opts.filter(ok).reduce((x,y)=>y.ev>x.ev?y:x);
+  const b=choose(r.opts.filter(ok),r.join);
   if(rng()<bluff){
     const up=r.opts.find(o=>o.a==='raise'&&!(caution&&o.to-p.bet>=p.stack/2));
     if(b.a==='raise')return{a:'call',trick:'trap',r};
@@ -330,13 +345,13 @@ function realEquities(hands,board,dead=[],rng=Math.random){
   else for(let k=0;k<20000;k++){for(let j=0;j<5;j++){const q=j+Math.floor(rng()*(rest.length-j));[rest[j],rest[q]]=[rest[q],rest[j]];b[j]=rest[j]}one()}
   return[...w].map(x=>x/t);
 }
-return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
+return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,line,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='5'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='6'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -397,28 +412,30 @@ function sizes(){
 }
 function raiseText(){const G=st.G,L=E.legal(G),ok=L.canRaise&&pick>=L.min&&pick<=L.max,bad=L.canRaise&&!ok&&$('to').value!=='';
   $('to').setAttribute('aria-invalid',bad);
-  $('base').textContent=!L.canRaise?'これ以上レイズできません。':bad?`${nf(L.min)}〜${nf(L.max)} で入力してください`:!G.cur?`ポット ${nf(E.pot(G))} の倍率か、金額を入力`:G.street||G.raises?`相手のベット ${nf(G.cur)} の倍率か、金額を入力`:`BB ${E.BB} の倍率か、金額を入力`;
+  $('base').textContent=!L.canRaise?'これ以上レイズできません。':bad?`${nf(L.min)}〜${nf(L.max)} で入力してください`:!G.cur?`ポット ${nf(E.pot(G))} の倍率か、金額を入力`:G.street||G.raises?`ベット ${nf(G.cur)} の倍率か、金額を入力`:`BB ${E.BB} の倍率か、金額を入力`;
   $('size').innerHTML=L.canRaise?sizes().map(o=>`<button data-to="${o.to}" aria-pressed="${o.on&&o.to===pick}" ${o.on?'':'disabled'}><b>${o.t}</b>${nf(o.to)}</button>`).join(''):'';
   $('bRaise').disabled=!ok;$('bRaise').innerHTML=!ok?'レイズ':pick===L.max?`オールイン<br>${nf(pick)}`:`${G.cur?'レイズ':'ベット'}<br>${nf(pick)}`}
 const name=(o,call)=>o.a==='fold'?'フォールド':o.a==='call'?(call?'コール':'チェック'):(o.to>=E.legal(st.G,0).max?'オールイン ':'レイズ ')+nf(o.to);
+const top=x=>Math.max(1,Math.round(x*100))+'%';
 const think=extra=>E.analyze(st.G,0,{sims:2000,bluff:st.cfg.bluff/100,extra});
 function hint(on){
   $('bHint').hidden=on;
   if(!on){$('hintT').textContent='あなたの番です。';return}
   ana??=think();const a=ana;
-  $('hintT').innerHTML=`推定勝率 <b>${pc(a.eq)}</b>(残り${a.opps}人)${a.call?` ・ コールに必要 <b>${pc(a.need)}</b>`:''}<br>最善手: <b>${name(a.best,a.call)}</b>`;
+  $('hintT').innerHTML=`補正勝率 <b>${pc(a.adj)}</b>(平均50%) ・ 最善手 <b>${name(a.best,a.call)}</b><br>単純な勝率 ${pc(a.eq)}(${a.opps+1}人)${a.call?` ・ コールに必要 ${pc(a.need)}`:''}${a.std?`<br>手札は上位${top(a.rank)}(参加の目安 ${top(a.std)})`:''}`;
 }
 function play(a,to){
   if(st.G.turn!==0)return;
-  const r=think(a==='raise'?to:0),mine=r.opts.find(o=>o.a===a&&(a!=='raise'||o.to===to)),loss=Math.max(0,r.best.ev-mine.ev),ok=loss<E.BB*.15||loss<E.pot(st.G)*.04;
-  st.rev.push({s:st.G.street,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,need:r.need,ev:mine.ev,bev:r.best.ev,ok});
+  const r=think(a==='raise'?to:0),mine=r.opts.find(o=>o.a===a&&(a!=='raise'||o.to===to)),loss=Math.max(0,r.best.ev-mine.ev),cheap=loss<E.BB*.15||loss<E.pot(st.G)*.04,edge=r.std*.25,
+    ok=r.std?(a==='fold')===(r.best.a==='fold')?cheap:Math.abs(r.rank-r.std)<edge:cheap;
+  st.rev.push({s:st.G.street,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,bev:r.best.ev,ok});
   const s=st.stats;s.dec++;s.good+=ok;s.loss+=ok?0:loss;
   ana=null;const G=st.G;E.act(G,a,to);note(0);after();
 }
 function drawEnd(){
   const me=st.G.p[0],d=me.stack-me.start;
   $('endT').textContent=`このハンドの収支 ${sg(d)}`;
-  $('rev').innerHTML=st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.ok?'良い判断':`最善は${r.best}`}</b><br>推定勝率 ${pc(r.eq)}${r.need?` / 必要 ${pc(r.need)}`:''} ・ 期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>';
+  $('rev').innerHTML=st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.ok?'良い判断':`最善は${r.best}`}</b><br>${r.adj==null?'':`補正勝率 ${pc(r.adj)} ・ `}単純な勝率 ${pc(r.eq)}${r.n?`(${r.n}人)`:''}${r.need?` / 必要 ${pc(r.need)}`:''}${r.std?`<br>手札は上位${top(r.rank)}(参加の目安 ${top(r.std)})`:''}<br>期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>';
 }
 const ST=['プリフロップ','フロップ','ターン','リバー'];
 // リプレイ用の記録。ラウンドの始めに、それぞれの視点で、その時点に分かる情報だけの推定勝率を残す
@@ -445,7 +462,7 @@ $('to').onfocus=e=>e.target.select();$('to').onkeydown=e=>{if(e.key==='Enter'&&!
 const cfg=()=>{const c=st.cfg;$('sShove').value=c.shove;$('oShove').textContent=['かなり少なめ','少なめ','多め'][c.shove];$('sN').value=c.n;$('oN').textContent=c.n+'人';$('sF').value=c.flop;$('oF').textContent=c.flop<3?'最善手どおり':c.flop+'人くらい';$('sBluff').value=c.bluff;$('sSpeed').value=c.speed;$('sHint').checked=c.hint;$('sShow').checked=c.show;$('oBluff').textContent=c.bluff+'%';$('oSpeed').textContent=SP[c.speed]};
 $('ver').textContent='バージョン '+VERSION;
 $('bSet').onclick=()=>{cfg();$('dSet').showModal()};
-$('dSet').oninput=()=>{st.cfg={shove:+$('sShove').value,n:+$('sN').value,flop:+$('sF').value,bluff:+$('sBluff').value,speed:+$('sSpeed').value,hint:$('sHint').checked,show:$('sShow').checked};ana=null;cfg();save()};
+$('dSet').oninput=()=>{st.cfg={...st.cfg,shove:+$('sShove').value,n:+$('sN').value,flop:+$('sF').value,bluff:+$('sBluff').value,speed:+$('sSpeed').value,hint:$('sHint').checked,show:$('sShow').checked};ana=null;cfg();save()};
 $('dSet').onclose=draw;
 $('bStats').onclick=()=>{const s=st.stats,p=st.G.p[0],net=p.stack+(st.G.phase==='end'?0:p.inv)-p.buy;
   $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ミス1回あたりの損失',s.dec>s.good?(s.loss/(s.dec-s.good)/E.BB).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
@@ -456,12 +473,13 @@ $('dStats').onclose=()=>delete $('bReset').dataset.sure;
 
 // ===== リプレイ =====
 let ri=0,rs=0,rv=0; // 見ているハンド、ラウンド、参加者
-const estAt=(c,k,v)=>{const e=c.st[k].est;return Array.isArray(e)?e[v]:v?null:e}; // 以前の版の記録には自分の分しかない
+const adjOn=()=>st.cfg.adj!==false,view=(eq,n)=>eq==null?null:adjOn()?E.adjust(eq,n):eq;
+const estAt=(c,k,v)=>{const s=c.st[k],e=Array.isArray(s.est)?s.est[v]:v?null:s.est;return view(e,s.live.length+(s.live.includes(v)?0:1))}; // 以前の版の記録には自分の分しかない
 // v の視点で並べた参加者と、それぞれの実際の勝率。v が降りた後は「降りなかった場合」として加える
 const realAt=(c,k,v)=>{const s=c.st[k],in_=s.live.includes(v),key=in_?'live':v;s.eqs??={};
   const ids=in_?s.live:[v,...s.live];
   s.eqs[key]??=E.realEquities(ids.map(i=>c.cards[i]),c.board.slice(0,k?k+2:0),c.cards.filter((_,i)=>!ids.includes(i)).flat());
-  return{ids,eq:s.eqs[key],own:s.eqs[key][ids.indexOf(v)]}};
+  const eq=s.eqs[key].map(x=>view(x,ids.length));return{ids,eq,own:eq[ids.indexOf(v)]}};
 function openRep(i){if(!st.hist.length)return;const fresh=!$('dRep').open,who=fresh?'':st.hist[ri]?.names[rv];
   ri=i;rs=0;rv=Math.max(0,st.hist[i].names.indexOf(who));if(fresh)$('dRep').showModal();drawRep();showWho()}
 function showWho(){const w=$('who'),b=w.children[rv];w.scrollLeft=b.offsetLeft-w.offsetLeft-(w.clientWidth-b.offsetWidth)/2}
@@ -470,12 +488,13 @@ function drawRep(){
   const est=estAt(c,rs,rv),prev=rs?estAt(c,rs-1,rv):null,x0=$('who').scrollLeft;
   $('rT').textContent=`ハンド ${c.hand}`;$('rSub').textContent=`${c.names.length}人 ・ ${c.win.map(i=>c.names[i]).slice(0,2).join('、')}が獲得`;
   $('rPrev').disabled=!ri;$('rNext').disabled=ri===st.hist.length-1;
+  for(const b of $('mode').children)b.setAttribute('aria-pressed',(b.dataset.m==='1')===adjOn());
   $('who').innerHTML=c.names.map((t,i)=>`<button data-v="${i}" aria-pressed="${i===rv}">${i?robot(BOTS.findIndex(b=>b[0]===t)+1):'<i>YOU</i>'}${t}</button>`).join('');$('who').scrollLeft=x0;
   $('rMine').innerHTML=c.cards[rv].map(card).join('')+`<p><b>${c.names[rv]}</b>${net==null?'':` ・ 収支 ${sg(net)}`}<br>${foldAt<0?'最後まで残る':ST[foldAt]+'でフォールド'}</p>`;
   $('tabs').innerHTML=ST.map((t,k)=>{const x=c.st[k],e=x?estAt(c,k,rv):null;return`<button data-k="${k}" aria-pressed="${k===rs}" ${x?'':'disabled'}>${t}<b>${e==null?'–':pc(e)}</b>${x?`実際 ${pc(realAt(c,k,rv).own)}`:'なし'}</button>`}).join('');
   $('rBoard').innerHTML=n?c.board.slice(0,n).map((x,k)=>card(x).replace('class="k',`class="k${k>=(rs>1?n-1:0)?' new':''}`)).join(''):'<p>場札はまだありません。</p>';
   const opp=ids.length-1,diff=prev==null?0:Math.round(est*100)-Math.round(prev*100);
-  $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人。${est==null?'前の版で記録したハンドのため、AIの推定勝率はありません。':prev!=null?`推定勝率は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?`${c.names[rv]}は降りています(降りなかった場合の勝率)。`:''}`;
+  $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人。${est==null?'前の版で記録したハンドのため、AIの推定勝率はありません。':prev!=null?`推定は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:adjOn()?'50%なら、この人数での平均的な強さです。':`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?`${c.names[rv]}は降りています(降りなかった場合の勝率)。`:''}`;
   $('rHands').innerHTML=ids.map((i,z)=>({i,z})).sort((a,b)=>eq[b.z]-eq[a.z]).map(({i,z})=>`<li data-v="${i}" class="${s.live.includes(i)?'':'gone'} ${i===rv?'me':''}"><span>${c.names[i]}</span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+'<br>':''}${(s.acts[i]||[]).join(' → ')}</span><b>${pc(eq[z])}</b></li>`).join('');
   drawChart();
 }
@@ -492,6 +511,7 @@ const roChart=new ResizeObserver(drawChart);roChart.observe($('chart'));
 $('bRep').onclick=$('bRep2').onclick=()=>openRep(st.hist.length-1);$('rPrev').onclick=()=>openRep(ri-1);$('rNext').onclick=()=>openRep(ri+1);
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){rs=+b.dataset.k;drawRep();$('tabs').children[rs].focus()}};
 const choose=e=>{const b=e.target.closest('[data-v]');if(!b)return;const far=b.tagName==='LI';rv=+b.dataset.v;drawRep();if(far)showWho();else $('who').children[rv].focus({preventScroll:true})};
+$('mode').onclick=e=>{const b=e.target.closest('button');if(b){st.cfg.adj=b.dataset.m==='1';save();drawRep()}};
 $('who').onclick=choose;$('rHands').onclick=choose;
 $('chart').onclick=e=>{const k=Math.min(3,Math.max(0,Math.floor(e.offsetX/$('chart').clientWidth*4)));if(st.hist[ri].st[k]){rs=k;drawRep()}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());

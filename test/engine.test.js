@@ -35,7 +35,7 @@ for(let h=0;h<hands;h++){if(G.p[0].stack>30000)G.p[0].stack=10000;E.newHand(G,rn
 const f=x=>(x*100).toFixed(1)+'%';console.log(`${n}人 目安${flopN||'なし'} 控えめ${caution} ブラフ${f(bluff)}: フロップの人数 ${(seen/c.flop).toFixed(1)} 参加率 ${f(c.vpip/hands/n)} プリフロップレイズ率 ${f(c.pfr/hands/n)} フロップ到達 ${f(c.flop/hands)} ショーダウン ${f(c.show/hands)} オールイン ${f(c.allin/hands)} 平均ポット ${(c.pot/hands/100).toFixed(1)}BB 逆の動き ${f(c.tricks/c.dec)} 1手 ${(c.ms/c.dec).toFixed(1)}ms(最大${c.max.toFixed(0)}ms)`);return{seen:seen/c.flop,vpip:c.vpip/hands/n,allin:c.allin/hands}};
 for(const b of [0,.1]){const r=run(500,b);assert(r.vpip>.1&&r.vpip<.35,'参加率');assert(r.allin<.25,'オールインが多すぎる')}run(200,.4);
 // 人数を変えても動き、目安を上げるとフロップに進む人数が増える
-for(const n of [2,3,6])run(300,.1,n);
+{let last=1;for(const n of [2,3,4,6,8,10]){const v=run(500,.1,n,0,2).vpip;assert(v<last,'人数が少ないほど参加率が高い');last=v}}
 for(const [n,t]of[[10,3],[10,4],[10,5],[10,6],[6,3],[6,4],[6,6]]){const r=run(300,.1,n,t);assert(Math.abs(r.seen-t)<.7,`目安${t}人に対して${r.seen}`)}
 // 控えめにするとオールインが減る
 {const a=run(1000,.1,10,4,0),b=run(1000,.1,10,4,2);assert(b.allin<a.allin*.6,`${a.allin} → ${b.allin}`)}
@@ -43,6 +43,11 @@ for(const [n,t]of[[10,3],[10,4],[10,5],[10,6],[6,3],[6,4],[6,6]]){const r=run(30
 {const a=C('As Ah'),k=C('Ks Kh');const p=E.realEquities([a,k],[],[],rng)[0];assert(Math.abs(p-.82)<.015,p);
 const q=E.realEquities([a,k],C('Kd 7c 2s'))[0];assert(q>.07&&q<.1,q);assert(Math.abs(q+E.realEquities([k,a],C('Kd 7c 2s'))[0]-1)<1e-9);assert.equal(E.realEquities([a,k],C('Kd 7c 2s 3h 9d'))[0],0)}
 {const h=C('As Ah Ks Kh Qd Jd 7c 2s 9h 9s'),v=E.realEquities([0,1,2,3,4].map(k=>h.slice(2*k,2*k+2)),C('Kd Td 3c'));assert(Math.abs(v.reduce((x,y)=>x+y)-1)<1e-9);assert.equal(v[1],Math.max(...v))}
+// 人数を考慮した勝率: 平均なら人数によらず50%、1対1ではそのまま
+for(const n of [2,3,6,10])assert(Math.abs(E.adjust(1/n,n)-.5)<1e-9);assert.equal(E.adjust(.7,2).toFixed(6),'0.700000');assert.equal(E.adjust(0,5),0);assert.equal(E.adjust(1,5),1);
+// 参加の基準は人数が少ないほど広い。同じ手(K8o)でも10人なら降り、3人なら参加する
+for(let n=3;n<=10;n++)assert(E.line(n)<E.line(n-1));
+for(const [n,want]of[[10,false],[6,false],[3,true],[2,true]]){const G=E.create(Array(n).fill('x'));E.newHand(G,rng);G.p[G.turn].cards=C('Ks 8d');const a=E.analyze(G,G.turn,{rng});assert.equal(a.join,want,`${n}人`);assert.equal(a.best.a!=='fold',want)}
 // 人数変更でチップが引き継がれる
 {const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
 
