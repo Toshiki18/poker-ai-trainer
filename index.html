@@ -66,7 +66,8 @@ header button{background:#ffffff1f;color:#fff;font-size:14px;padding:6px 9px}
 #me .d{position:static;display:inline-block;text-align:center;vertical-align:2px;margin-left:4px}
 #panel{background:var(--paper);color:var(--ink);border-radius:18px 18px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));min-height:196px}
 #hint{display:flex;align-items:center;gap:10px;font-size:14px;min-height:46px;margin-bottom:4px}#hint p{flex:1;line-height:1.35}#hint button{font-size:14px}
-#base{font-size:13px;color:var(--soft);margin-bottom:3px}
+#amt{display:flex;align-items:center;gap:8px;margin-bottom:6px}#base{flex:1;font-size:13px;line-height:1.3;color:var(--soft)}
+#to{width:118px;height:44px;border:1.5px solid #7d9ba1;border-radius:10px;padding:4px 10px;background:#fff;text-align:right;font-weight:700}#to[aria-invalid=true]{border-color:#c22a12;background:#fff1ed}
 #size{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}#size button{min-height:44px;font-size:13px;font-weight:500;padding:2px;line-height:1.2}#size b{display:block;font-size:16px;font-weight:900}
 #size [aria-pressed=true]{background:var(--rail);color:#fff}
 #acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:2px}#acts button{min-height:54px;line-height:1.2}
@@ -78,7 +79,7 @@ header button{background:#ffffff1f;color:#fff;font-size:14px;padding:6px 9px}
 <section id="me"><div id="mine"></div><p id="info"></p></section>
 <section id="panel">
 <div id="play"><div id="hint"><p id="hintT"></p><button id="bHint">ヒント</button></div>
-<p id="base"></p><div id="size" role="group" aria-labelledby="base"></div>
+<div id="amt"><p id="base"></p><input id="to" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="金額を入力"></div><div id="size" role="group" aria-label="倍率で選ぶ"></div>
 <div id="acts"><button id="bFold">フォールド</button><button id="bCall"></button><button id="bRaise" class="go"></button></div></div>
 <div id="wait"><p id="waitT"></p><button id="bSkip">結果まで飛ばす</button></div>
 <div id="end"><h2 id="endT"></h2><ul id="rev"></ul><div class="two"><button id="bRep2">勝率をリプレイ</button><button id="bNext" class="go">次のハンド</button></div></div>
@@ -93,7 +94,7 @@ dialog button{width:100%;margin-top:8px}
 @media(max-height:770px){header{padding:2px 12px}header button{min-height:40px}#top,#mid{line-height:1.2}
 .seat .face{height:29px}.seat svg{width:32px;height:32px}.seat{line-height:1.18}.seat .plate{padding:0 3px;border-width:1px}.seat .act{min-height:16px}.d{top:8px}.col{gap:0}.mini{--w:21px}
 #table{padding:2px 6px}#table::before{inset:26px 30px 2px;border-width:7px;border-radius:70px}#center{gap:4px}#msg{min-height:20px}
-#me{padding:2px 14px 6px}#mine{--w:42px}#info{font-size:13px;line-height:1.25}#panel{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom));min-height:182px}#hint{min-height:42px;margin-bottom:4px}#size{gap:5px;margin-bottom:6px}#acts button{min-height:48px}}
+#me{padding:2px 14px 6px}#mine{--w:42px}#info{font-size:13px;line-height:1.25}#panel{padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));min-height:182px}#hint{min-height:40px;margin-bottom:2px}#hint button{min-height:40px}#size{gap:5px;margin-bottom:6px}#amt{margin-bottom:4px}#to{height:38px}#size button{min-height:41px}#acts button{min-height:48px}}
 </style>
 <style>
 #dRep{width:min(96vw,520px);max-height:94dvh;padding:14px}
@@ -113,7 +114,7 @@ dialog button{width:100%;margin-top:8px}
 <div id="rMine"></div><p id="key"><span><i style="background:#1766c9"></i>推定勝率(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際の勝率(全員の手札が判明)</span></p>
 <svg id="chart" role="img" aria-label="ラウンドごとの勝率の推移"></svg><div id="tabs"></div>
 <div id="rBoard"></div><p id="rNote"></p><ul id="rHands"></ul><button data-close class="go">閉じる</button></dialog>
-<dialog id="dSet"><h2>設定</h2>
+<dialog id="dSet"><h2>設定 <small id="ver" style="font-size:13px;font-weight:500;color:var(--soft)"></small></h2>
 <label>プリフロップの参加人数 <span id="oN"></span><input type="range" id="sN" min="2" max="10" step="1"><small>手札を配る人数(あなたを含む)。次のハンドから変わります。</small></label>
 <label>フロップに進む人数の目安 <span id="oF"></span><input type="range" id="sF" min="2" max="6" step="1"><small>増やすと、AIは最善手ならフォールドする手でも、安ければコールします。次のハンドから変わります。</small></label>
 <label>ブラフの確率 <span id="oBluff"></span><input type="range" id="sBluff" min="0" max="40" step="5"><small>この確率で、AIは最善手と逆の動きをします。弱い手でレイズ、強い手でチェックやコールだけ。</small></label>
@@ -332,6 +333,7 @@ if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
+const VERSION='4'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -380,7 +382,7 @@ function drawPlay(){
   $('bFold').disabled=!L.call;
   const os=L.canRaise?sizes():[];
   pick=(os.find(o=>o.on&&o.def)||os.find(o=>o.on&&!o.all))?.to||0;
-  $('base').textContent=!L.canRaise?'これ以上レイズできません。':!G.cur?`ベット額(ポット ${nf(E.pot(G))} の何倍か)`:G.street||G.raises?`レイズ額(相手のベット ${nf(G.cur)} の何倍か)`:`レイズ額(BB ${E.BB} の何倍か)`;
+  $('to').hidden=!L.canRaise;$('to').value=pick||'';
   raiseText();hint(st.cfg.hint);
 }
 // 選べるベット額。まだ誰も賭けていなければポットの倍率、賭けられていれば相手の額の倍率
@@ -390,7 +392,9 @@ function sizes(){
   const list=(open?[1/3,.5,.75,1,1.5]:[2,2.5,3,4,5]).map(k=>{const to=Math.round(k*base/E.SB)*E.SB;return{t:(k<.4?'1/3':k)+'倍',to,on:to>=L.min&&to<L.max,def:k===def}});
   return[...list,{t:'オールイン',to:L.max,on:true,all:true}];
 }
-function raiseText(){const G=st.G,L=E.legal(G),ok=L.canRaise&&pick>0;
+function raiseText(){const G=st.G,L=E.legal(G),ok=L.canRaise&&pick>=L.min&&pick<=L.max,bad=L.canRaise&&!ok&&$('to').value!=='';
+  $('to').setAttribute('aria-invalid',bad);
+  $('base').textContent=!L.canRaise?'これ以上レイズできません。':bad?`${nf(L.min)}〜${nf(L.max)} で入力してください`:!G.cur?`ポット ${nf(E.pot(G))} の倍率か、金額を入力`:G.street||G.raises?`相手のベット ${nf(G.cur)} の倍率か、金額を入力`:`BB ${E.BB} の倍率か、金額を入力`;
   $('size').innerHTML=L.canRaise?sizes().map(o=>`<button data-to="${o.to}" aria-pressed="${o.on&&o.to===pick}" ${o.on?'':'disabled'}><b>${o.t}</b>${nf(o.to)}</button>`).join(''):'';
   $('bRaise').disabled=!ok;$('bRaise').innerHTML=!ok?'レイズ':pick===L.max?`オールイン<br>${nf(pick)}`:`${G.cur?'レイズ':'ベット'}<br>${nf(pick)}`}
 const name=(o,call)=>o.a==='fold'?'フォールド':o.a==='call'?(call?'コール':'チェック'):(o.to>=E.legal(st.G,0).max?'オールイン ':'レイズ ')+nf(o.to);
@@ -431,8 +435,12 @@ function start(){st.rev=[];ana=null;skip=false;const G=st.G;if(G.p.length!==st.c
 
 $('bFold').onclick=()=>play('fold');$('bCall').onclick=()=>play('call');$('bRaise').onclick=()=>play('raise',pick);
 $('bHint').onclick=()=>hint(true);$('bNext').onclick=start;$('bSkip').onclick=()=>{skip=true;go()};
-$('size').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){pick=+b.dataset.to;raiseText();$('size').querySelector('[aria-pressed=true]')?.focus()}};
+$('size').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){pick=+b.dataset.to;$('to').value=pick;raiseText();$('size').querySelector('[aria-pressed=true]')?.focus()}};
+// 金額の直接入力。全角の数字やカンマも受け付ける
+$('to').oninput=()=>{pick=+$('to').value.normalize('NFKC').replace(/\D/g,'')||0;raiseText()};
+$('to').onfocus=e=>e.target.select();$('to').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.target.blur()};
 const cfg=()=>{const c=st.cfg;$('sShove').value=c.shove;$('oShove').textContent=['かなり少なめ','少なめ','多め'][c.shove];$('sN').value=c.n;$('oN').textContent=c.n+'人';$('sF').value=c.flop;$('oF').textContent=c.flop<3?'最善手どおり':c.flop+'人くらい';$('sBluff').value=c.bluff;$('sSpeed').value=c.speed;$('sHint').checked=c.hint;$('sShow').checked=c.show;$('oBluff').textContent=c.bluff+'%';$('oSpeed').textContent=SP[c.speed]};
+$('ver').textContent='バージョン '+VERSION;
 $('bSet').onclick=()=>{cfg();$('dSet').showModal()};
 $('dSet').oninput=()=>{st.cfg={shove:+$('sShove').value,n:+$('sN').value,flop:+$('sF').value,bluff:+$('sBluff').value,speed:+$('sSpeed').value,hint:$('sHint').checked,show:$('sShow').checked};ana=null;cfg();save()};
 $('dSet').onclose=draw;
@@ -476,6 +484,6 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){rs=+
 $('chart').onclick=e=>{const k=Math.min(3,Math.max(0,Math.floor(e.offsetX/$('chart').clientWidth*4)));if(st.hist[ri].st[k]){rs=k;drawRep()}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(load):load(hot?.data);
-if('serviceWorker'in navigator&&/\.github\.io$|^localhost$/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&/\.github\.io$|^localhost$/.test(location.hostname))navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 }
 </script></body></html>

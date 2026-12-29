@@ -47,4 +47,6 @@ const q=E.realEquity([a,k],C('Kd 7c 2s'));assert(q>.07&&q<.1,q);assert(Math.abs(
 
 // 無作為な行動でも壊れない
 {const G=E.create(Array(10).fill('x'));for(let h=0;h<5000;h++){E.newHand(G,rng);const T=G.p.reduce((s,p)=>s+p.stack+p.inv,0);let k=0;while(G.phase==='play'){assert(++k<900);if(G.turn<0){E.deal(G);continue}const L=E.legal(G),x=rng();if(x<.25&&L.canRaise)E.act(G,'raise',rng()<.3?L.max:L.min+Math.floor(rng()**3*(L.max-L.min)));else E.act(G,x<.45&&L.call?'fold':'call')}assert.equal(G.p.reduce((s,p)=>s+p.stack,0),T)}}
+// 画面とオフライン用の番号がそろっている
+{const v=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');assert.equal(v('index.html').match(/VERSION='(\d+)'/)[1],v('sw.js').match(/trainer-(\d+)'/)[1])}
 console.log('すべて合格');
