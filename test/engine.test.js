@@ -73,6 +73,13 @@ for(const [sb,bb]of[[1,2],[33,77],[100,100],[100,200],[500,1000]])for(const n of
 const full=mk(1,10000),half=mk(1,5000),low=mk(1,1500),off=mk(0,1500),hard=mk(2,1500);assert.equal(full.u,0);assert(full.a.opts.every(o=>o.v===o.ev));assert(off.a.opts.every(o=>o.v===o.ev));
 assert(0<half.u&&half.u<low.u&&low.u<hard.u&&off.u===0);assert(full.std<half.std&&half.std<low.std&&low.std<hard.std);
 const shove=x=>x.a.opts.find(o=>o.a==='raise'&&o.to===1500);assert(shove(low)&&shove(low).v>shove(low).ev&&shove(hard).v>shove(low).v)}
+// 癖の学習: 倍率は記録がないと1、癖に応じて動く。読みとブラフの判断に反映される。学習なしなら影響しない
+{const H=E.newHabit(),z=E.habitOf(H);assert.deepEqual([z.join,z.open,z.fold,z.bet],[1,1,1,1]);
+assert(Math.abs(E.strength(C('As Ah'),C('Ad Kc Kd 2h 3s'))-0)<.01&&E.strength(C('2s 7h'),C('Ad Kc Qd 9h 4s'))>.8);
+const mk=h=>{seed=5;const G=E.create(['me','a']);G.btn=0;E.newHand(G,rng);E.act(G,'call');E.act(G,'call');E.deal(G);G.board=C('Ks 8d 3c');G.p[1].cards=C('Jh Td');G.habit=h;return G};
+const base={join:1,open:1,fold:1,bet:1,bluff:.1},ev=(h,a)=>{const G=mk(h);seed=6;return E.analyze(G,1,{sims:6000,rng}).opts.filter(o=>o.a===a).pop().ev};
+assert(ev({...base,fold:2},'raise')>ev(base,'raise')&&ev(base,'raise')>ev({...base,fold:.3},'raise'));assert.equal(ev(null,'raise'),ev(base,'raise'));
+const call=h=>{const G=mk(h);G.turn=0;G.p[0].acted=false;E.act(G,'raise',200);G.turn=1;seed=7;return E.analyze(G,1,{sims:6000,rng}).eq};assert(call({...base,bet:2.2,bluff:.4})>call(base)&&call(base)>call({...base,bet:.5,bluff:.02}))}
 // リバイの回数: BB未満で買い足し、BBちょうどなら買い足さない。勝ちすぎたAIを戻す分は数えない
 {const G=E.create(['me','a','b','c']);G.p[0].stack=99;G.p[1].stack=4999;G.p[2].stack=30001;E.newHand(G,rng);assert.deepEqual(G.p.map(p=>p.re),[1,1,0,0]);assert.equal(G.p[0].buy,10000+9901);G.phase='end';G.p.forEach(p=>{p.stack=p===G.p[0]?100:10000});E.newHand(G,rng);assert.equal(G.p[0].re,1)}
 // 人数変更でチップが引き継がれる

@@ -93,6 +93,7 @@ dialog h2{font-size:19px;font-weight:900;margin-bottom:10px}
 dialog label{display:block;padding:10px 0;border-top:1px solid var(--line);font-weight:700}dialog label small{display:block;font-weight:500;font-size:13px;color:var(--soft)}
 dialog input[type=checkbox]{width:22px;height:22px;float:right;accent-color:#d64f30}
 .blinds{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.blinds label{border:0;padding:0}.blinds input{width:100%;height:44px;border:1.5px solid #7d9ba1;border-radius:10px;padding:4px 10px;background:#fff;text-align:right;font-weight:700}.blinds input[aria-invalid=true]{border-color:#c22a12;background:#fff1ed}.blinds small{grid-column:1/-1;font-size:13px;color:var(--soft)}
+#hNote{font-size:14px;color:var(--soft);margin-bottom:8px}
 dialog dl{display:grid;grid-template-columns:1fr auto;margin:0 0 12px}dd{white-space:nowrap;padding-left:10px!important}dt small{display:block;font-size:13px;line-height:1.35;color:var(--soft)}dt,dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}dd{font-weight:900;text-align:right}
 dialog button{width:100%;margin-top:8px}dialog>[data-close]{position:sticky;bottom:0;min-height:52px;box-shadow:0 14px 0 8px var(--paper)}
 .step{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;align-items:center;margin:6px 0}.step button{margin:0;min-height:48px;font-size:24px;line-height:1}.step output{text-align:center;font-size:17px;font-weight:900}.set{padding:10px 0;border-top:1px solid var(--line);font-weight:700}.set small{display:block;font-weight:500;font-size:13px;color:var(--soft)}
@@ -136,9 +137,10 @@ dialog button{width:100%;margin-top:8px}dialog>[data-close]{position:sticky;bott
 <div class="set" role="group" aria-label="残りチップの重み">残りチップの重み<div class="step"><button data-for="sWeight" data-d="-1" aria-label="減らす">−</button><output id="oWeight"></output><button data-for="sWeight" data-d="1" aria-label="増やす">+</button></div><input type="hidden" id="sWeight" data-min="0" data-max="2" data-step="1"><small>チップが減るほど、取り返すためにリスクを取る判断になります。AIの動きと、あなたへの最善手の両方に効きます。次のハンドから変わります。</small></div>
 <div class="set" role="group" aria-label="AIが動く速さ">AIが動く速さ<div class="step"><button data-for="sSpeed" data-d="-1" aria-label="減らす">−</button><output id="oSpeed"></output><button data-for="sSpeed" data-d="1" aria-label="増やす">+</button></div><input type="hidden" id="sSpeed" data-min="0" data-max="3" data-step="1"></div>
 <label><input type="checkbox" id="sHint">ヒントを常に表示</label>
+<label><input type="checkbox" id="sLearn">AIがあなたの癖を学習する<small>参加の多さ、降りやすさ、賭ける多さを覚えて、読みやブラフに使います。学んだ内容は成績で見られます。</small></label>
 <label><input type="checkbox" id="sShow">終了後に全員の手札を公開<small>降りたAIの手札とブラフも見られます。リプレイでは常に公開します。</small></label>
 <button data-close class="go">閉じる</button></dialog>
-<dialog id="dStats"><h2>成績</h2><dl id="stats"></dl><button id="bReset">成績とチップをリセット</button><button data-close class="go">閉じる</button></dialog>
+<dialog id="dStats"><h2>成績</h2><dl id="stats"></dl><h2>AIから見たあなたの癖</h2><p id="hNote"></p><dl id="habit"></dl><button id="bForget">癖の学習をリセット</button><button id="bReset">成績とチップをリセット</button><button data-close class="go">閉じる</button></dialog>
 
 <script id="engine">
 // ===== エンジン(画面に依存しない)。カードは 0..51: 数字 = c>>2 (0=2 … 12=A)、スート = c&3 =====
@@ -229,18 +231,18 @@ function legal(G,i=G.turn){
 }
 // a: 'fold' | 'call'(チェックを含む) | 'raise'。to はそのラウンドの合計額
 function act(G,a,to,trick){
-  const i=G.turn,p=G.p[i],L=legal(G),pre=!G.street,wide=standard(G,i);
+  const i=G.turn,p=G.p[i],L=legal(G),pre=!G.street,h=i===0&&G.habit||null,wide=standard(G,i)*(h?(a==='raise'?h.open:h.join):1);
   if(G.phase!=='play'||i<0)throw Error('手番ではありません');
   if(trick)p.tricks.push(trick);p.kind=a;
   if(a==='fold'){p.folded=true;p.last='フォールド'}
   else if(a==='call'){
-    if(L.call){if(pre)p.rp=Math.min(p.rp,Math.max(G.raises?wide*.65:Math.max(.3,wide*1.3),G.cur<=limit(G)?loose(G):0));else p.ro=Math.min(p.ro,.5)}
+    if(L.call){if(pre)p.rp=Math.min(p.rp,Math.max(G.raises?wide*.65:Math.max(.3,wide*1.3),G.cur<=limit(G)?loose(G):0));else p.ro=Math.min(p.ro,h?Math.min(.9,.5/Math.sqrt(h.fold)):.5)}
     put(p,L.call);p.last=!L.call?'チェック':p.stack?'コール':'オールイン';
   }else{
     if(!L.canRaise||!(to>=L.min&&to<=L.max))throw Error('レイズ額が不正です');
     const bet=!G.cur,by=to-G.cur;put(p,to-p.bet);G.cur=to;G.raises++;G.lead=i;G.leadBluff=trick==='bluff';
     if(by>=G.minRaise){G.minRaise=by;G.p.forEach(q=>{if(q!==p)q.acted=false})}
-    if(pre)p.rp=Math.min(p.rp,wide*(G.raises===1?1:G.raises===2?.22:.08));else p.ro=Math.min(p.ro,G.raises===1?.38:.18);
+    if(pre)p.rp=Math.min(p.rp,wide*(G.raises===1?1:G.raises===2?.22:.08));else p.ro=Math.min(p.ro,Math.min(.9,(G.raises===1?.38:.18)*(h?h.bet:1)));
     p.last=(!p.stack?'全 ':bet?'ベット ':'レイズ ')+to;
   }
   p.acted=true;next(G);
@@ -275,6 +277,30 @@ function finish(G){
   G.phase='end';G.turn=-1;
 }
 
+// ===== 癖の学習 =====
+// 席0(人)の行動を、同じ場面で標準的に期待される回数と比べて覚える。各項目は [実際の回数, 期待される回数]。
+// 古い記録は少しずつ薄れる。使うのは卓で見える行動と、見せ合いになった手札だけ
+//  join: プリフロップで参加、open: プリフロップでレイズ、fold: ベットに降りる、bet: 自分から賭ける、weak: 見せ合いで弱い手だったベット
+const newHabit=()=>({join:[0,0],open:[0,0],fold:[0,0],bet:[0,0],weak:[0,0],n:0});
+const BASE={open:.9,fold:1.3,bet:.39}; // AI自身を測ったとき、倍率がほぼ1になる値
+function learn(H,key,did,expect){const a=H[key];a[0]=a[0]*.985+(did?1:0);a[1]=a[1]*.985+expect}
+function observe(H,G,r,a){
+  H.n++;
+  if(!G.street){if(r.std){learn(H,'join',a!=='fold',Math.min(.95,r.std));if(!G.raises)learn(H,'open',a==='raise',Math.min(.95,r.std)*BASE.open)}}
+  else if(r.call)learn(H,'fold',a==='fold',Math.min(.95,Math.min(.6,r.need/(1-r.need))*BASE.fold));
+  else if(r.opts.some(o=>o.a==='raise'))learn(H,'bet',a==='raise',BASE.bet);
+}
+// 手札が、同じ場札での全組み合わせの上位何割か
+function strength(cards,board){const out=new Set([...cards,...board]),me=evaluate([...cards,...board]);let n=0,b=0;
+  for(let x=0;x<52;x++)if(!out.has(x))for(let y=0;y<x;y++)if(!out.has(y)){n++;if(evaluate([x,y,...board])>me)b++}return b/n}
+// ハンドの終わりに呼ぶ。フロップ以降に賭けて見せ合いになったら、その手が弱かったかを覚える
+function observeEnd(H,G,betted){const p=G.p[0];if(betted&&p.shown&&G.board.length===5)learn(H,'weak',strength(p.cards,G.board)>.45,1)}
+// 標準を1とした倍率に直す。記録が少ないうちは1に近い値にとどめる
+function habitOf(H,bluff=.1){
+  const f=(k,w,lo,hi)=>Math.min(hi,Math.max(lo,(H[k][0]+w)/(H[k][1]+w)));
+  return{join:f('join',5,.4,2.5),open:f('open',4,.4,2.5),fold:f('fold',4,.25,2.2),bet:f('bet',5,.4,2.4),bluff:Math.min(.5,(H.weak[0]+bluff*8)/(H.weak[1]+8))};
+}
+
 // ===== モンテカルロ法 =====
 // 見えている情報(自分の手札、場札、相手の行動)だけを使い、残りの札をランダムに配って
 // フォールド / コール / 各レイズ額の期待値を同時に見積もる。相手の実際の手札は参照しない。
@@ -302,13 +328,16 @@ function analyze(G,i,{sims=700,bluff=.1,extra=0,rng=Math.random}={}){
       keep:need.map((x,z)=>{if(x<=0)return 99;
         const p=P[opp[z]],was=o.a==='raise'?total:total-x,odds=was/(was+x);
         // すでに強さを見せた相手は簡単には降りない。まだ何もしていない相手は、残りの人数で守りを分担する
-        const solid=nb?p.ro<.6:p.rp<1;return Math.max(solid?(nb?.62:.78):.03,!nb&&x<=limit(G)?loose(G):0,1-Math.pow(1-odds,1/(solid?1:Math.sqrt(k))))})}});
+        const solid=nb?p.ro<.6:p.rp<1;const keep=Math.max(solid?(nb?.62:.78):.03,!nb&&x<=limit(G)?loose(G):0,1-Math.pow(1-odds,1/(solid?1:Math.sqrt(k))));
+        // 癖を学習していれば、降りやすい人は多めに降り、参加しすぎる人は残りやすいとみなす
+        const h=opp[z]===0&&G.habit;if(!h)return keep;
+        return nb?Math.max(.05,1-(1-keep)*h.fold):Math.min(.97,keep*h.join)})}});
   const sum=opts.map(()=>0),util=opts.map(()=>0),hunger=urge(G,me),hx=new Int16Array(m),hy=new Int16Array(m),pc=new Float32Array(m),cmp=new Int8Array(m);let eq=0;
   const others=P.filter((p,j)=>j!==i),// 賭けが残っているか。残っていれば、後に行動する席ほど勝率どおりの利益を得やすい
     seat=me.stack&&opp.some(j=>P[j].stack)?placeOf(G,i):.5,realize=nb===5||!me.stack?1:nb?.9+.1*seat:.78+.16*seat;
   for(let t=0;t<sims;t++){
     used.fill(0);const pick=()=>{let c;do c=rest[Math.floor(rng()*R)];while(used[c]);used[c]=1;return c};
-    for(let z=0;z<m;z++){const p=P[opp[z]],any=rng()<bluff;
+    for(let z=0;z<m;z++){const p=P[opp[z]],any=rng()<(opp[z]===0&&G.habit?G.habit.bluff:bluff);
       // その相手のハンドの範囲から1組選ぶ。場札とかみ合う手に絞れないときは、試した中で一番強い手にする
       let bx=-1,by=0,bq=9;const span=any?1326:Math.max(30,p.rp*1326);
       for(let k=0;k<200;k++){const [x,y]=COMBO[Math.floor(rng()*(k<100?span:1326))];if(known[x]||known[y]||used[x]||used[y])continue;
@@ -364,6 +393,8 @@ function bluffChance(G,i,r,b,up,rate){
     return Math.min(.8,rate*w);
   }
   if(m>2)w*=m===3?.25:.05;else w*=(m===1?2.2:1)*(G.street===1?1:1.5); // 相手が降りやすいターンとリバーを多めにする
+  // 学習した癖: よく降りる人には多く、降りない人には少なく仕掛ける
+  if(G.habit&&i&&!G.p[0].folded&&m<3)w*=Math.pow(G.habit.fold,m===1?2:1);
   const d=draw(p.cards,G.board);w*=d===2?1.8:d===1?1.2:.8;
   if(r.eq>.45&&!d)w*=.3;         // そこそこ勝てる手は、賭けずに見せ合うほうがよい
   if(r.call)w*=.4;               // 相手のベットへのレイズは控えめに
@@ -409,19 +440,19 @@ function realEquities(hands,board,dead=[],rng=Math.random){
   else for(let k=0;k<20000;k++){for(let j=0;j<5;j++){const q=j+Math.floor(rng()*(rest.length-j));[rest[j],rest[q]]=[rest[q],rest[j]];b[j]=rest[j]}one()}
   return[...w].map(x=>x/t);
 }
-return{START,MAXBB,blindsOk,unit,RANKS,PRE,evaluate,catName,create,resize,newHand,line,standard,urge,draw,place,posName,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
+return{START,MAXBB,blindsOk,unit,RANKS,PRE,evaluate,catName,create,resize,newHand,line,standard,urge,newHabit,observe,observeEnd,habitOf,strength,draw,place,posName,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='18'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='19'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
 // gain と gainN は良い判断の期待値の合計(BB)と回数。途中の版で加えたので、回数は good と別に数える
 const fresh=()=>({n:0,dec:0,good:0,loss:0,gain:0,gainN:0,caught:0,nice:0,bluffed:0,hotN:0,hotL:0,estN:0,estL:0});
-let st={G:null,cfg:{bluff:10,speed:1,hint:false,show:true,n:10,flop:2,shove:0,weight:1,sb:50,bb:100},stats:fresh(),rev:[],hist:[],rec:null},timer=0,skip=false,ana=null;
+let st={G:null,cfg:{bluff:10,speed:1,hint:false,show:true,n:10,flop:2,shove:0,weight:1,learn:true,sb:50,bb:100},stats:fresh(),rev:[],hist:[],rec:null,habit:E.newHabit()},timer=0,skip=false,ana=null;
 const load=d=>{try{d=d?.G?d:JSON.parse(localStorage.getItem(KEY))}catch{d=null}
   if(d?.G?.p?.length>1)st={...st,...d,cfg:{...st.cfg,...d.cfg}};
   const first=st.stats.hotN==null;st.stats={...fresh(),...st.stats};if(first)for(const c of st.hist)tally(c); // 残っている記録からも数える
@@ -509,6 +540,7 @@ function tally(c,seen=[]){
   if(real>=HOT){s.hotN++;if(lost){s.hotL++;c.beat={q:real,s:at}}}
   if(est>=HOT){s.estN++;if(lost)s.estL++}
 }
+const LEARN_FROM=15; // この回数の判断を見るまでは、AIは癖を使わない
 const praise=ev=>{const s=st.stats;s.good++;s.gain+=ev/st.G.bb;s.gainN++};
 // 結果が分かってから、見積もりの最善手と違っても良い判断に数え直すもの
 //  ブラフ破り: AIのブラフに立ち向かい、そのポットを取った
@@ -542,6 +574,7 @@ function play(a,to){
   const vs=r.call&&a!=='fold'&&st.G.raises&&st.G.leadBluff?st.G.lead:-1;
   st.rev.push({s:st.G.street,pos:posAt(0),seat:r.seat,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,v:mine.v,bev:r.best.v,urge:r.urge,ok,vs,fq:a==='fold'?foldEquity(r):null,...(a==='raise'?{bq:bluffEquity(r)}:{}),loss:ok?0:loss*100/st.G.bb});
   const s=st.stats;s.dec++;if(ok)praise(mine.ev);else s.loss+=loss*100/st.G.bb; // 損失は BB 100 に換算してためる
+  E.observe(st.habit,st.G,r,a);
   ana=null;const G=st.G;E.act(G,a,to);note(0);after();
 }
 function drawEnd(){
@@ -559,7 +592,7 @@ function note(i,trick){const c=st.rec;if(!c)return;const p=st.G.p[i],a=c.st[c.st
   if(trick)e.trick=trick;if(!i){const v=st.rev[st.rev.length-1];if(v&&!v.ok)e.best=v.best;else if(v)e.ok=1}
   c.st[c.st.length-1].log?.push(e)} // 前の版で始めたラウンドには log がない
 function archive(){const G=st.G,c=st.rec;if(!c)return;c.board=[...G.board];c.nets=G.p.map(p=>p.stack-p.start);c.win=G.result.map(r=>r.i);tally(c,st.rev.map(v=>v.eq));st.hist.push(c);st.hist=st.hist.slice(-30);st.rec=null}
-function after(){if(st.G.phase==='end'){st.stats.n++;skip=false;rejudge();archive()}else mark();save();draw();go()}
+function after(){if(st.G.phase==='end'){st.stats.n++;skip=false;E.observeEnd(st.habit,st.G,st.rev.some(v=>v.s&&v.bq!==undefined));rejudge();archive()}else mark();save();draw();go()}
 function step(){try{advance()}catch(e){console.error(e);const G=st.G;
   if(G.phase==='play'){G.p.forEach(p=>{p.stack+=p.inv;p.inv=0});G.phase='end';G.turn=-1;st.rec=null}
   toast('問題が起きたため、このハンドを取り消して配り直しました。');start()}}
@@ -569,7 +602,7 @@ function advance(){const G=st.G;
   after()}
 function go(){clearTimeout(timer);const G=st.G;if(G.phase==='end'||G.turn===0){skip=false;return}
   timer=setTimeout(step,skip?0:DELAY[st.cfg.speed]*(G.turn<0?1.3:G.p[0].folded?.5:1))}
-function start(){scrollTo(0,0);st.rev=[];ana=null;skip=false;const G=st.G;if(G.p.length!==st.cfg.n)E.resize(G,names());G.flopN=st.cfg.flop;G.sb=st.cfg.sb;G.bb=st.cfg.bb;G.weight=st.cfg.weight;const re=G.p[0].re;E.newHand(G);if(G.p[0].re>re)toast(`チップが足りなくなったので、${nf(E.START)}に買い足しました(リバイ ${G.p[0].re}回目)。`);
+function start(){scrollTo(0,0);st.rev=[];ana=null;skip=false;const G=st.G;if(G.p.length!==st.cfg.n)E.resize(G,names());G.flopN=st.cfg.flop;G.sb=st.cfg.sb;G.bb=st.cfg.bb;G.weight=st.cfg.weight;G.habit=st.cfg.learn!==false&&st.habit.n>=LEARN_FROM?E.habitOf(st.habit,st.cfg.bluff/100):null;const re=G.p[0].re;E.newHand(G);if(G.p[0].re>re)toast(`チップが足りなくなったので、${nf(E.START)}に買い足しました(リバイ ${G.p[0].re}回目)。`);
   st.rec={hand:G.hand,sb:G.sb,bb:G.bb,names:G.p.map(p=>p.name),btn:G.btn,cards:G.p.map(p=>[...p.cards]),st:[]};mark();save();draw();go()}
 
 let tt=0;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2200)};
@@ -588,18 +621,30 @@ function blinds(){const sb=num('sSB'),bb=num('sBB'),ok=E.blindsOk(sb,bb);
 // 金額の直接入力。全角の数字やカンマも受け付ける
 $('to').oninput=()=>{pick=+$('to').value.normalize('NFKC').replace(/\D/g,'')||0;raiseText()};
 $('to').onfocus=e=>e.target.select();$('to').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.target.blur()};
-const cfg=()=>{const c=st.cfg;$('sWeight').value=c.weight;$('oWeight').textContent=['なし','ふつう','強め'][c.weight];setTimeout(()=>document.querySelectorAll('[data-for]').forEach(b=>{const i=$(b.dataset.for);b.setAttribute('aria-disabled',+i.value===+i.dataset[b.dataset.d<0?'min':'max'])}));$('sShove').value=c.shove;$('oShove').textContent=['かなり少なめ','少なめ','多め'][c.shove];$('sN').value=c.n;$('oN').textContent=c.n+'人';$('sF').value=c.flop;$('oF').textContent=c.flop<3?'最善手どおり':c.flop+'人くらい';$('sBluff').value=c.bluff;$('sSpeed').value=c.speed;$('sHint').checked=c.hint;$('sShow').checked=c.show;$('oBluff').textContent=c.bluff+'%';$('oSpeed').textContent=SP[c.speed]};
+const cfg=()=>{const c=st.cfg;$('sWeight').value=c.weight;$('oWeight').textContent=['なし','ふつう','強め'][c.weight];setTimeout(()=>document.querySelectorAll('[data-for]').forEach(b=>{const i=$(b.dataset.for);b.setAttribute('aria-disabled',+i.value===+i.dataset[b.dataset.d<0?'min':'max'])}));$('sShove').value=c.shove;$('oShove').textContent=['かなり少なめ','少なめ','多め'][c.shove];$('sN').value=c.n;$('oN').textContent=c.n+'人';$('sF').value=c.flop;$('oF').textContent=c.flop<3?'最善手どおり':c.flop+'人くらい';$('sBluff').value=c.bluff;$('sSpeed').value=c.speed;$('sHint').checked=c.hint;$('sShow').checked=c.show;$('sLearn').checked=c.learn!==false;$('oBluff').textContent=c.bluff+'%';$('oSpeed').textContent=SP[c.speed]};
 $('ver').textContent='バージョン '+VERSION;
 $('bSet').onclick=()=>{cfg();$('sSB').value=st.cfg.sb;$('sBB').value=st.cfg.bb;blinds();$('dSet').showModal()};
-$('dSet').oninput=()=>{st.cfg={...st.cfg,...blinds(),weight:+$('sWeight').value,shove:+$('sShove').value,n:+$('sN').value,flop:+$('sF').value,bluff:+$('sBluff').value,speed:+$('sSpeed').value,hint:$('sHint').checked,show:$('sShow').checked};ana=null;cfg();save()};
+$('dSet').oninput=()=>{st.cfg={...st.cfg,...blinds(),weight:+$('sWeight').value,shove:+$('sShove').value,n:+$('sN').value,flop:+$('sF').value,bluff:+$('sBluff').value,speed:+$('sSpeed').value,hint:$('sHint').checked,show:$('sShow').checked,learn:$('sLearn').checked};ana=null;cfg();save()};
 $('dSet').onclick=e=>{const b=e.target.closest('[data-for]');if(!b)return;const i=$(b.dataset.for),d=i.dataset;
   i.value=Math.min(+d.max,Math.max(+d.min,+i.value+b.dataset.d*d.step));i.dispatchEvent(new Event('input',{bubbles:true}))};
 $('dSet').onclose=draw;
 $('bStats').onclick=()=>{const s=st.stats,p=st.G.p[0],net=p.stack+(st.G.phase==='end'?0:p.inv)-p.buy,ai=st.G.p.slice(1).filter(q=>q.re);
   $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],[`リバイの回数<small>チップがBB未満になり、買い足した回数。${p.re?`買い足した額の合計は ${nf(p.buy-E.START)}。`:''}通算収支からは差し引いてあります。</small>`,p.re+'回'],['AIの買い足し<small>AIは残りが少なくなると買い足します。'+(ai.length?ai.map(q=>`${q.name} ${q.re}回`).join('、'):'')+'</small>',ai.reduce((x,q)=>x+q.re,0)+'回'],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ブラフ破り<small>AIのブラフに立ち向かって、ポットを取ったハンドの数。</small>',s.caught],['ブラフ成功<small>負けている手で攻めて、相手を全員降ろしたハンドの数。</small>',s.bluffed],['ナイスフォールド<small>続けたくなる手でも、実際は不利だと見て降りたハンドの数。</small>',s.nice],['勝率70%以上で負けた回数<small>実際の勝率(全員の手札が判明)が一度でも70%以上になり、最後に手札を見せ合ったハンドが対象。</small>',`${s.hotL}回 / ${s.hotN}回`],['推定勝率70%以上で負けた回数<small>あなたから見た見積もりでの集計。</small>',`${s.estL}回 / ${s.estN}回`],['良い判断1回あたりの利益<small>選んだ手の期待値の平均。フォールドは0とし、ブラフ成功などで後から数え直した手は含みません。</small>',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain/s.gainN).toFixed(1)}BB`:'まだなし'],['良い判断の利益の合計',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain).toFixed(1)}BB`:'まだなし'],['ミス1回あたりの損失<small>最善手の期待値との差の平均。</small>',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
-  $('bReset').textContent='成績とチップをリセット';$('dStats').showModal();$('dStats').scrollTop=0};
+  $('bReset').textContent='成績とチップをリセット';drawHabit();$('dStats').showModal();$('dStats').scrollTop=0};
+// 学習した癖を言葉にする。[項目, 多いときのAIの対応, 少ないときのAIの対応]
+const HABITS=[['join','プリフロップの参加','弱い手も混ざっていると読みます。','参加したら強い手だと警戒します。'],
+  ['open','プリフロップのレイズ','レイズをあまり怖がりません。','レイズされたら強い手だと警戒します。'],
+  ['bet','フロップ以降に自分から賭ける','ベットを軽く見て、コールしやすくなります。','賭けてきたら強い手だと警戒します。'],
+  ['fold','ベットされて降りる','ブラフを多く仕掛けます。','ブラフを減らし、強い手で大きく賭けます。']];
+function drawHabit(){
+  const H=st.habit,h=E.habitOf(H,st.cfg.bluff/100),on=st.cfg.learn!==false;
+  $('hNote').textContent=!on?'学習は設定でオフになっています。':H.n<LEARN_FROM?`あなたの判断を ${H.n} / ${LEARN_FROM} 回見ました。${LEARN_FROM}回から判断に使い始めます。`:`これまでの判断 ${H.n} 回から学習しています。最近の行動ほど重く見ます。1.0倍が標準です。`;
+  $('habit').innerHTML=(H.n<LEARN_FROM?'':HABITS.map(([k,t,hi,lo])=>{const v=h[k],d=v>=1.25?1:v<=.8?-1:0;return`<dt>${t}<small>${d>0?'多め。AIは'+hi:d<0?'少なめ。AIは'+lo:'標準的です。'}</small></dt><dd>${v.toFixed(1)}倍</dd>`}).join('')
+    +`<dt>賭けたときに弱い手だった割合<small>最後に見せ合ったハンドだけで数えます(${H.weak[1]>=.5?'最近の約'+Math.round(H.weak[1])+'回':'まだ記録なし'})。高いほど、AIはあなたのベットをブラフと疑います。</small></dt><dd>${pc(h.bluff)}</dd>`);
+}
+$('bForget').onclick=()=>{st.habit=E.newHabit();st.G.habit=null;save();drawHabit()};
 $('bReset').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='もう一度押すとリセット';return}
-  st.stats=fresh();st.hist=[];st.G=E.create(names());$('dStats').close();start()};
+  st.stats=fresh();st.hist=[];st.habit=E.newHabit();st.G=E.create(names());$('dStats').close();start()};
 $('dStats').onclose=()=>delete $('bReset').dataset.sure;
 
 // ===== リプレイ =====
