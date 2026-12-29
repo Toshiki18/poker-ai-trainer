@@ -100,18 +100,20 @@ dialog button{width:100%;margin-top:8px}
 #dRep{width:min(96vw,520px);max-height:94dvh;padding:14px}
 #dRep .nav{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;text-align:center}#dRep .nav button{margin:0;font-size:20px}
 #dRep h2{margin:0;font-size:17px}#rSub{font-size:14px;color:var(--soft)}
-#rMine{display:flex;gap:4px;justify-content:center;margin:8px 0;--w:38px}
+#who{display:flex;gap:5px;overflow-x:auto;margin:8px -14px 0;padding:3px 14px}#dRep #who button{flex:none;width:60px;min-height:62px;margin:0;padding:3px 0;font-size:13px;line-height:1.2}
+#who svg,#who i{display:block;width:32px;height:32px;margin:0 auto 1px}#who i{border-radius:50%;background:var(--hot);color:#2b0b03;font:900 13px/32px sans-serif}#who [aria-pressed=true]{background:var(--rail);color:#fff}
+#rMine{display:flex;gap:4px;align-items:center;margin:8px 0;--w:38px}#rMine p{margin-left:8px;font-size:14px;line-height:1.35}#rMine b{font-size:16px}
 #key{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px;color:var(--soft)}#key i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:4px}
 #chart{width:100%;height:150px;display:block}#chart text{font:500 13px "Zen Kaku Gothic New","Hiragino Sans",sans-serif;fill:var(--soft)}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#dRep #tabs button{margin:0;padding:5px 0;letter-spacing:-.07em;font-size:13px;line-height:1.35;min-height:74px;border-radius:10px}
 #tabs b{display:block;font-size:17px;font-weight:900}#tabs [aria-pressed=true]{background:var(--rail);color:#fff}
 #rBoard{display:flex;gap:4px;--w:38px;margin:10px 0 6px;min-height:52px}#rBoard .new{outline:3px solid var(--hot)}#rBoard p{align-self:center;font-size:14px}
 #rNote{font-size:14px;margin-bottom:4px}
-#rHands{list-style:none;padding:0;margin:0;font-size:14px}#rHands li{display:grid;grid-template-columns:52px 58px 1fr 44px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
-#rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}
+#rHands{list-style:none;padding:0;margin:0;font-size:14px}#rHands li{cursor:pointer;display:grid;grid-template-columns:52px 58px 1fr 44px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+#rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}#rHands .me{background:#dcebed}
 </style>
 <dialog id="dRep"><div class="nav"><button id="rPrev" aria-label="前のハンド">‹</button><div><h2 id="rT"></h2><p id="rSub"></p></div><button id="rNext" aria-label="次のハンド">›</button></div>
-<div id="rMine"></div><p id="key"><span><i style="background:#1766c9"></i>推定勝率(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際の勝率(全員の手札が判明)</span></p>
+<div id="who" role="group" aria-label="勝率を見る参加者"></div><div id="rMine"></div><p id="key"><span><i style="background:#1766c9"></i>推定勝率(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際の勝率(全員の手札が判明)</span></p>
 <svg id="chart" role="img" aria-label="ラウンドごとの勝率の推移"></svg><div id="tabs"></div>
 <div id="rBoard"></div><p id="rNote"></p><ul id="rHands"></ul><button data-close class="go">閉じる</button></dialog>
 <dialog id="dSet"><h2>設定 <small id="ver" style="font-size:13px;font-weight:500;color:var(--soft)"></small></h2>
@@ -314,26 +316,27 @@ function decide(G,i,{sims=700,bluff=.1,caution=0,rng=Math.random}={}){
   if(w&&r.call<=LIMIT&&((b.a==='fold'&&q<=w)||(b.a==='raise'&&G.raises&&q>.035)))return{a:'call',r};
   return{a:b.a,to:b.to,r};
 }
-// 全員の手札が分かっているときの、hands[0] の勝率(引き分けは山分け)。dead は他に配られた札。
+// 全員の手札が分かっているときの、それぞれの勝率(引き分けは山分け)。dead は他に配られた札。
 // フロップ以降は全通りを数え、プリフロップは2万回の抽選で求める
-function realEquity(hands,board,dead=[],rng=Math.random){
+function realEquities(hands,board,dead=[],rng=Math.random){
+  const m=hands.length;if(m<2)return hands.map(()=>1);
   const out=new Set([...hands.flat(),...board,...dead]),rest=[];for(let c=0;c<52;c++)if(!out.has(c))rest.push(c);
-  const b=[...board,0,0,0,0,0,0,0].slice(0,7),n=board.length;let w=0,t=0;
-  const one=()=>{let me=0,tie=1;for(let k=0;k<hands.length;k++){b[5]=hands[k][0];b[6]=hands[k][1];const s=evaluate(b,7);if(!k)me=s;else if(s>me){t++;return}else if(s===me)tie++}w+=1/tie;t++};
-  if(hands.length<2)return 1;
+  const b=[...board,0,0,0,0,0,0,0].slice(0,7),n=board.length,w=new Float64Array(m),sc=new Int32Array(m);let t=0;
+  const one=()=>{let top=-1,tie=0;for(let k=0;k<m;k++){b[5]=hands[k][0];b[6]=hands[k][1];const s=sc[k]=evaluate(b,7);if(s>top){top=s;tie=1}else if(s===top)tie++}
+    for(let k=0;k<m;k++)if(sc[k]===top)w[k]+=1/tie;t++};
   if(n===5)one();
   else if(n===4)for(const x of rest){b[4]=x;one()}
   else if(n===3)for(let x=0;x<rest.length;x++)for(let y=0;y<x;y++){b[3]=rest[x];b[4]=rest[y];one()}
   else for(let k=0;k<20000;k++){for(let j=0;j<5;j++){const q=j+Math.floor(rng()*(rest.length-j));[rest[j],rest[q]]=[rest[q],rest[j]];b[j]=rest[j]}one()}
-  return w/t;
+  return[...w].map(x=>x/t);
 }
-return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,realEquity,legal,act,deal,pot,analyze,decide,shuffle};
+return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='4'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='5'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -418,11 +421,11 @@ function drawEnd(){
   $('rev').innerHTML=st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.ok?'良い判断':`最善は${r.best}`}</b><br>推定勝率 ${pc(r.eq)}${r.need?` / 必要 ${pc(r.need)}`:''} ・ 期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>';
 }
 const ST=['プリフロップ','フロップ','ターン','リバー'];
-// リプレイ用の記録。ラウンドの始めに、その時点で分かる情報だけの推定勝率を残す
+// リプレイ用の記録。ラウンドの始めに、それぞれの視点で、その時点に分かる情報だけの推定勝率を残す
 function mark(){const G=st.G,c=st.rec;if(!c||G.phase==='end'||c.st.length>G.street)return;
-  c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),est:E.analyze(G,0,{sims:3000,bluff:st.cfg.bluff/100}).eq,acts:{}})}
+  c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),est:G.p.map((_,i)=>E.analyze(G,i,{sims:i?1000:3000,bluff:st.cfg.bluff/100}).eq),acts:{}})}
 function note(i,trick){const c=st.rec;if(!c)return;const p=st.G.p[i],a=c.st[c.st.length-1].acts;(a[i]??=[]).push(p.last.replace('全 ','オールイン ')+(trick==='bluff'?'(ブラフ)':trick==='trap'?'(わな)':''))}
-function archive(){const G=st.G,c=st.rec;if(!c)return;c.board=[...G.board];c.net=G.p[0].stack-G.p[0].start;c.win=G.result.map(r=>r.i);st.hist.push(c);st.hist=st.hist.slice(-30);st.rec=null}
+function archive(){const G=st.G,c=st.rec;if(!c)return;c.board=[...G.board];c.nets=G.p.map(p=>p.stack-p.start);c.win=G.result.map(r=>r.i);st.hist.push(c);st.hist=st.hist.slice(-30);st.rec=null}
 function after(){if(st.G.phase==='end'){st.stats.n++;skip=false;archive()}else mark();save();draw();go()}
 function step(){const G=st.G;
   if(G.phase==='end'||G.turn===0)return;
@@ -452,27 +455,34 @@ $('bReset').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.tar
 $('dStats').onclose=()=>delete $('bReset').dataset.sure;
 
 // ===== リプレイ =====
-let ri=0,rs=0;
-const realAt=(c,k)=>{const s=c.st[k];if(s.real==null){const live=s.live.filter(i=>i),dead=c.cards.filter((_,i)=>i&&!live.includes(i)).flat(),b=c.board.slice(0,k?k+2:0);
-  const all=[0,...live];s.real=all.map((_,z)=>E.realEquity([c.cards[all[z]],...all.filter((_,y)=>y!==z).map(i=>c.cards[i])],b,dead))}return s.real};
-function openRep(i){if(!st.hist.length)return;ri=i;rs=0;drawRep();if(!$('dRep').open)$('dRep').showModal();drawChart()}
+let ri=0,rs=0,rv=0; // 見ているハンド、ラウンド、参加者
+const estAt=(c,k,v)=>{const e=c.st[k].est;return Array.isArray(e)?e[v]:v?null:e}; // 以前の版の記録には自分の分しかない
+// v の視点で並べた参加者と、それぞれの実際の勝率。v が降りた後は「降りなかった場合」として加える
+const realAt=(c,k,v)=>{const s=c.st[k],in_=s.live.includes(v),key=in_?'live':v;s.eqs??={};
+  const ids=in_?s.live:[v,...s.live];
+  s.eqs[key]??=E.realEquities(ids.map(i=>c.cards[i]),c.board.slice(0,k?k+2:0),c.cards.filter((_,i)=>!ids.includes(i)).flat());
+  return{ids,eq:s.eqs[key],own:s.eqs[key][ids.indexOf(v)]}};
+function openRep(i){if(!st.hist.length)return;const fresh=!$('dRep').open,who=fresh?'':st.hist[ri]?.names[rv];
+  ri=i;rs=0;rv=Math.max(0,st.hist[i].names.indexOf(who));if(fresh)$('dRep').showModal();drawRep();showWho()}
+function showWho(){const w=$('who'),b=w.children[rv];w.scrollLeft=b.offsetLeft-w.offsetLeft-(w.clientWidth-b.offsetWidth)/2}
 function drawRep(){
-  const c=st.hist[ri],s=c.st[rs],n=rs?rs+2:0,real=realAt(c,rs),live=[0,...s.live.filter(i=>i)],out=c.st.findIndex(x=>!x.live.includes(0));
-  $('rT').textContent=`ハンド ${c.hand}`;$('rSub').textContent=`${c.names.length}人 ・ 収支 ${sg(c.net)}`;
+  const c=st.hist[ri],s=c.st[rs],n=rs?rs+2:0,{ids,eq}=realAt(c,rs,rv),out=c.st.findIndex(x=>!x.live.includes(rv)),foldAt=c.st.findIndex(x=>(x.acts[rv]||[]).some(t=>t.startsWith('フォールド'))),net=c.nets?c.nets[rv]:rv?null:c.net;
+  const est=estAt(c,rs,rv),prev=rs?estAt(c,rs-1,rv):null,x0=$('who').scrollLeft;
+  $('rT').textContent=`ハンド ${c.hand}`;$('rSub').textContent=`${c.names.length}人 ・ ${c.win.map(i=>c.names[i]).slice(0,2).join('、')}が獲得`;
   $('rPrev').disabled=!ri;$('rNext').disabled=ri===st.hist.length-1;
-  $('rMine').innerHTML=c.cards[0].map(card).join('');
-  $('tabs').innerHTML=ST.map((t,k)=>{const x=c.st[k];return`<button data-k="${k}" aria-pressed="${k===rs}" ${x?'':'disabled'}>${t}<b>${x?pc(x.est):'–'}</b>${x?`実際 ${pc(realAt(c,k)[0])}`:'なし'}</button>`}).join('');
+  $('who').innerHTML=c.names.map((t,i)=>`<button data-v="${i}" aria-pressed="${i===rv}">${i?robot(BOTS.findIndex(b=>b[0]===t)+1):'<i>YOU</i>'}${t}</button>`).join('');$('who').scrollLeft=x0;
+  $('rMine').innerHTML=c.cards[rv].map(card).join('')+`<p><b>${c.names[rv]}</b>${net==null?'':` ・ 収支 ${sg(net)}`}<br>${foldAt<0?'最後まで残る':ST[foldAt]+'でフォールド'}</p>`;
+  $('tabs').innerHTML=ST.map((t,k)=>{const x=c.st[k],e=x?estAt(c,k,rv):null;return`<button data-k="${k}" aria-pressed="${k===rs}" ${x?'':'disabled'}>${t}<b>${e==null?'–':pc(e)}</b>${x?`実際 ${pc(realAt(c,k,rv).own)}`:'なし'}</button>`}).join('');
   $('rBoard').innerHTML=n?c.board.slice(0,n).map((x,k)=>card(x).replace('class="k',`class="k${k>=(rs>1?n-1:0)?' new':''}`)).join(''):'<p>場札はまだありません。</p>';
-  const opp=live.length-1;
-  const prev=rs?c.st[rs-1]:null,diff=prev?Math.round(s.est*100)-Math.round(prev.est*100):0;
-  $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人。${prev?`推定勝率は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?'あなたは降りています(降りなかった場合の勝率)。':''}`;
-  $('rHands').innerHTML=live.map((i,z)=>({i,z})).sort((a,b)=>real[b.z]-real[a.z]).map(({i,z})=>`<li class="${s.live.includes(i)?'':'gone'}"><span>${c.names[i]}</span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+'<br>':''}${(s.acts[i]||[]).join(' → ')}</span><b>${pc(real[z])}</b></li>`).join('');
+  const opp=ids.length-1,diff=prev==null?0:Math.round(est*100)-Math.round(prev*100);
+  $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人。${est==null?'前の版で記録したハンドのため、AIの推定勝率はありません。':prev!=null?`推定勝率は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?`${c.names[rv]}は降りています(降りなかった場合の勝率)。`:''}`;
+  $('rHands').innerHTML=ids.map((i,z)=>({i,z})).sort((a,b)=>eq[b.z]-eq[a.z]).map(({i,z})=>`<li data-v="${i}" class="${s.live.includes(i)?'':'gone'} ${i===rv?'me':''}"><span>${c.names[i]}</span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+'<br>':''}${(s.acts[i]||[]).join(' → ')}</span><b>${pc(eq[z])}</b></li>`).join('');
   drawChart();
 }
 function drawChart(){
   const g=$('chart'),W=g.clientWidth,c=st.hist[ri];if(!W||!c)return;
   const H=150,x=k=>W/8+k*W/4,y=v=>10+(1-v)*(H-20),col={est:'#1766c9',real:'#d64f30'};
-  const pts={est:c.st.map(s=>s.est),real:c.st.map((_,k)=>realAt(c,k)[0])};
+  const pts={est:c.st.map((_,k)=>estAt(c,k,rv)).filter(v=>v!=null),real:c.st.map((_,k)=>realAt(c,k,rv).own)};
   g.setAttribute('viewBox',`0 0 ${W} ${H}`);
   g.innerHTML=[0,.5,1].map(v=>`<path d="M0 ${y(v)}H${W}" stroke="#c9dcdf"/><text x="0" y="${v===1?y(v)+14:y(v)-4}">${v*100}%</text>`).join('')
     +`<path d="M${x(rs)} 10V${H-10}" stroke="#4b686e" stroke-dasharray="3 3"/>`
@@ -481,6 +491,8 @@ function drawChart(){
 const roChart=new ResizeObserver(drawChart);roChart.observe($('chart'));
 $('bRep').onclick=$('bRep2').onclick=()=>openRep(st.hist.length-1);$('rPrev').onclick=()=>openRep(ri-1);$('rNext').onclick=()=>openRep(ri+1);
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){rs=+b.dataset.k;drawRep();$('tabs').children[rs].focus()}};
+const choose=e=>{const b=e.target.closest('[data-v]');if(!b)return;const far=b.tagName==='LI';rv=+b.dataset.v;drawRep();if(far)showWho();else $('who').children[rv].focus({preventScroll:true})};
+$('who').onclick=choose;$('rHands').onclick=choose;
 $('chart').onclick=e=>{const k=Math.min(3,Math.max(0,Math.floor(e.offsetX/$('chart').clientWidth*4)));if(st.hist[ri].st[k]){rs=k;drawRep()}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(load):load(hot?.data);

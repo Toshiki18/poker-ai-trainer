@@ -40,8 +40,9 @@ for(const [n,t]of[[10,3],[10,4],[10,5],[10,6],[6,3],[6,4],[6,6]]){const r=run(30
 // 控えめにするとオールインが減る
 {const a=run(1000,.1,10,4,0),b=run(1000,.1,10,4,2);assert(b.allin<a.allin*.6,`${a.allin} → ${b.allin}`)}
 // 手札が分かっているときの勝率: AA対KKは約82%、フロップでKのセットに逆転されると約8%
-{const a=C('As Ah'),k=C('Ks Kh');const p=E.realEquity([a,k],[],[],rng);assert(Math.abs(p-.82)<.015,p);
-const q=E.realEquity([a,k],C('Kd 7c 2s'));assert(q>.07&&q<.1,q);assert(Math.abs(q+E.realEquity([k,a],C('Kd 7c 2s'))-1)<1e-9);assert.equal(E.realEquity([a,k],C('Kd 7c 2s 3h 9d')),0)}
+{const a=C('As Ah'),k=C('Ks Kh');const p=E.realEquities([a,k],[],[],rng)[0];assert(Math.abs(p-.82)<.015,p);
+const q=E.realEquities([a,k],C('Kd 7c 2s'))[0];assert(q>.07&&q<.1,q);assert(Math.abs(q+E.realEquities([k,a],C('Kd 7c 2s'))[0]-1)<1e-9);assert.equal(E.realEquities([a,k],C('Kd 7c 2s 3h 9d'))[0],0)}
+{const h=C('As Ah Ks Kh Qd Jd 7c 2s 9h 9s'),v=E.realEquities([0,1,2,3,4].map(k=>h.slice(2*k,2*k+2)),C('Kd Td 3c'));assert(Math.abs(v.reduce((x,y)=>x+y)-1)<1e-9);assert.equal(v[1],Math.max(...v))}
 // 人数変更でチップが引き継がれる
 {const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
 
