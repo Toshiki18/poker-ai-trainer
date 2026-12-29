@@ -90,7 +90,7 @@ dialog h2{font-size:19px;font-weight:900;margin-bottom:10px}
 dialog label{display:block;padding:10px 0;border-top:1px solid var(--line);font-weight:700}dialog label small{display:block;font-weight:500;font-size:13px;color:var(--soft)}
 dialog input[type=range]{width:100%;height:36px;accent-color:#d64f30;margin:0}dialog input[type=checkbox]{width:22px;height:22px;float:right;accent-color:#d64f30}
 .blinds{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.blinds label{border:0;padding:0}.blinds input{width:100%;height:44px;border:1.5px solid #7d9ba1;border-radius:10px;padding:4px 10px;background:#fff;text-align:right;font-weight:700}.blinds input[aria-invalid=true]{border-color:#c22a12;background:#fff1ed}.blinds small{grid-column:1/-1;font-size:13px;color:var(--soft)}
-dialog dl{display:grid;grid-template-columns:1fr auto;margin:0 0 12px}dt,dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}dd{font-weight:900;text-align:right}
+dialog dl{display:grid;grid-template-columns:1fr auto;margin:0 0 12px}dt small{display:block;font-size:13px;line-height:1.35;color:var(--soft)}dt,dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}dd{font-weight:900;text-align:right}
 dialog button{width:100%;margin-top:8px}
 @media(max-height:770px){header{padding:2px 12px}header button{min-height:40px}#top,#mid{line-height:1.2}
 .seat .face{height:29px}.seat svg{width:32px;height:32px}.seat{line-height:1.18}.seat .plate{padding:0 3px;border-width:1px}.seat .act{min-height:16px}.d{top:8px}.col{gap:0}.mini{--w:21px}
@@ -402,14 +402,16 @@ if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='10'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='11'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
-const fresh=()=>({n:0,dec:0,good:0,loss:0});
+// gain と gainN は良い判断の期待値の合計(BB)と回数。途中の版で加えたので、回数は good と別に数える
+const fresh=()=>({n:0,dec:0,good:0,loss:0,gain:0,gainN:0});
 let st={G:null,cfg:{bluff:10,speed:1,hint:false,show:true,n:10,flop:2,shove:0,sb:50,bb:100},stats:fresh(),rev:[],hist:[],rec:null},timer=0,skip=false,ana=null;
 const load=d=>{try{d=d?.G?d:JSON.parse(localStorage.getItem(KEY))}catch{d=null}
   if(d?.G?.p?.length>1)st={...st,...d,cfg:{...st.cfg,...d.cfg}};
+  st.stats={...fresh(),...st.stats};
   if(st.G){st.G.sb??=50;st.G.bb??=100} // 以前の版の保存データ
   if(!st.G){st.G=E.create(names());start()}else{draw();go()}};
 const names=()=>['あなた',...BOTS.slice(0,st.cfg.n-1).map(b=>b[0])];
@@ -484,7 +486,8 @@ function play(a,to){
   const r=think(a==='raise'?to:0),mine=r.opts.find(o=>o.a===a&&(a!=='raise'||o.to===to)),loss=Math.max(0,r.best.ev-mine.ev),cheap=loss<st.G.bb*.15||loss<E.pot(st.G)*.04,edge=r.std*.25,
     ok=r.std?(a==='fold')===(r.best.a==='fold')?cheap:Math.abs(r.rank-r.std)<edge:cheap;
   st.rev.push({s:st.G.street,pos:posAt(0),seat:r.seat,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,bev:r.best.ev,ok});
-  const s=st.stats;s.dec++;s.good+=ok;s.loss+=ok?0:loss*100/st.G.bb; // BB 100 に換算してためる
+  const s=st.stats;s.dec++;s.good+=ok;if(ok){s.gain+=mine.ev/st.G.bb;s.gainN++}
+  s.loss+=ok?0:loss*100/st.G.bb; // BB 100 に換算してためる
   
   ana=null;const G=st.G;E.act(G,a,to);note(0);after();
 }
@@ -530,7 +533,7 @@ $('bSet').onclick=()=>{cfg();$('sSB').value=st.cfg.sb;$('sBB').value=st.cfg.bb;b
 $('dSet').oninput=()=>{st.cfg={...st.cfg,...blinds(),shove:+$('sShove').value,n:+$('sN').value,flop:+$('sF').value,bluff:+$('sBluff').value,speed:+$('sSpeed').value,hint:$('sHint').checked,show:$('sShow').checked};ana=null;cfg();save()};
 $('dSet').onclose=draw;
 $('bStats').onclick=()=>{const s=st.stats,p=st.G.p[0],net=p.stack+(st.G.phase==='end'?0:p.inv)-p.buy;
-  $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['ミス1回あたりの損失',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('stats').innerHTML=[['ハンド数',s.n],['通算収支',sg(net)],['良い判断の割合',s.dec?pc(s.good/s.dec):'まだなし'],['判断の数',s.dec],['良い判断1回あたりの利益<small>選んだ手の期待値の平均。フォールドは0と数えます。</small>',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain/s.gainN).toFixed(1)}BB`:'まだなし'],['良い判断の利益の合計',s.gainN?`${s.gain<0?'−':'+'}${Math.abs(s.gain).toFixed(1)}BB`:'まだなし'],['ミス1回あたりの損失<small>最善手の期待値との差の平均。</small>',s.dec>s.good?(s.loss/(s.dec-s.good)/100).toFixed(1)+'BB':'なし']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
   $('bReset').textContent='成績とチップをリセット';$('dStats').showModal()};
 $('bReset').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='もう一度押すとリセット';return}
   st.stats=fresh();st.hist=[];st.G=E.create(names());$('dStats').close();start()};
