@@ -48,6 +48,16 @@ for(const n of [2,3,6,10])assert(Math.abs(E.adjust(1/n,n)-.5)<1e-9);assert.equal
 // 参加の基準は人数が少ないほど広い。同じ手(K8o)でも10人なら降り、3人なら参加する
 for(let n=3;n<=10;n++)assert(E.line(n)<E.line(n-1));
 for(const [n,want]of[[10,false],[6,false],[3,true],[2,true]]){const G=E.create(Array(n).fill('x'));E.newHand(G,rng);G.p[G.turn].cards=C('Ks 8d');const a=E.analyze(G,G.turn,{rng});assert.equal(a.join,want,`${n}人`);assert.equal(a.best.a!=='fold',want)}
+// ポジション: 名前、有利さ、参加の基準、期待値
+assert.deepEqual([...Array(10).keys()].map(i=>E.posName(0,10,i)),['BTN','SB','BB','UTG','UTG+1','UTG+2','UTG+3','LJ','HJ','CO']);
+assert.deepEqual([...Array(6).keys()].map(i=>E.posName(0,6,i)),['BTN','SB','BB','UTG','HJ','CO']);assert.equal(E.posName(1,2,1),'BTN');
+assert.equal(E.place(3,10,3,[3,4,5]),1);assert.equal(E.place(3,10,4,[3,4,5]),0);assert.equal(E.place(0,2,0,[0,1]),1);
+assert(E.adjust(.5,2,1)>.53&&E.adjust(.5,2,0)<.47&&E.adjust(1,3,0)===1);
+{const G=E.create(['a','b']);G.btn=1;E.newHand(G,rng);E.act(G,'call');E.act(G,'call');E.deal(G);G.board=C('Qs 7d 2c');G.p[0].cards=C('Qh 9h');G.p[1].cards=C('3h 4h');
+E.act(G,'raise',200);G.turn=0;const s=seed,x=E.analyze(G,0,{sims:4000,rng});seed=s;G.btn=1;const y=E.analyze(G,0,{sims:4000,rng});assert(x.seat===1&&y.seat===0&&x.opts.find(o=>o.a==='call').ev>y.opts.find(o=>o.a==='call').ev)}
+{const G=E.create(Array(9).fill('x')),v={};for(let h=0;h<3000;h++){E.newHand(G,rng);const inn=new Set;while(G.phase==='play'&&!G.street&&G.turn>=0){const i=G.turn,d=E.decide(G,i,{sims:200,bluff:0,caution:2,rng});if(d.a==='raise'||(d.a==='call'&&d.r.call))inn.add(i);E.act(G,d.a,d.to)}
+G.p.forEach((_,i)=>{const k=E.posName(G.btn,9,i);(v[k]??=[0,0])[0]+=inn.has(i);v[k][1]++})}
+const q=k=>v[k][0]/v[k][1];console.log('9人卓の参加率',Object.keys(v).map(k=>k+' '+(q(k)*100).toFixed(0)+'%').join('、'));assert(q('UTG')<q('HJ')&&q('HJ')<q('CO')&&q('CO')<q('BTN'))}
 // 人数変更でチップが引き継がれる
 {const G=E.create(['a','b','c']);G.p[1].stack=5;G.btn=2;E.resize(G,['a','b']);assert.equal(G.p[1].stack,5);E.newHand(G,rng);E.resize(G,['a','b','c','d']);assert.equal(G.p.length,4)}
 

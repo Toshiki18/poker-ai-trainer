@@ -111,10 +111,10 @@ dialog button{width:100%;margin-top:8px}
 #rBoard{display:flex;gap:4px;--w:38px;margin:10px 0 6px;min-height:52px}#rBoard .new{outline:3px solid var(--hot)}#rBoard p{align-self:center;font-size:14px}
 #rNote{font-size:14px;margin-bottom:4px}
 #rHands{list-style:none;padding:0;margin:0;font-size:14px}#rHands li{cursor:pointer;display:grid;grid-template-columns:52px 58px 1fr 44px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
-#rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}#rHands .me{background:#dcebed}
+#rHands .mini{display:flex;gap:2px}#rHands .k{box-shadow:0 0 0 1px var(--line)}#rHands b{text-align:right}#rHands .gone{opacity:.65}#rHands small{font-size:13px;color:var(--soft)}#rHands .me{background:#dcebed}
 </style>
 <dialog id="dRep"><div class="nav"><button id="rPrev" aria-label="前のハンド">‹</button><div><h2 id="rT"></h2><p id="rSub"></p></div><button id="rNext" aria-label="次のハンド">›</button></div>
-<div id="who" role="group" aria-label="勝率を見る参加者"></div><div id="rMine"></div><div id="mode" role="group" aria-label="勝率の種類"><button data-m="1">人数を考慮(50%が平均)</button><button data-m="0">単純な勝率</button></div><p id="key"><span><i style="background:#1766c9"></i>推定(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際(全員の手札が判明)</span></p>
+<div id="who" role="group" aria-label="勝率を見る参加者"></div><div id="rMine"></div><div id="mode" role="group" aria-label="勝率の種類"><button data-m="1">人数と席を考慮(平均50%)</button><button data-m="0">単純な勝率</button></div><p id="key"><span><i style="background:#1766c9"></i>推定(相手の手札は不明)</span><span><i style="background:#d64f30"></i>実際(全員の手札が判明)</span></p>
 <svg id="chart" role="img" aria-label="ラウンドごとの勝率の推移"></svg><div id="tabs"></div>
 <div id="rBoard"></div><p id="rNote"></p><ul id="rHands"></ul><button data-close class="go">閉じる</button></dialog>
 <dialog id="dSet"><h2>設定 <small id="ver" style="font-size:13px;font-weight:500;color:var(--soft)"></small></h2>
@@ -174,8 +174,15 @@ const pot=G=>G.p.reduce((s,p)=>s+p.inv,0),alive=G=>G.p.filter(p=>!p.folded);
 // プリフロップで参加する手の基準(上位何割までか)。残り人数が少ないほど広い: 10人で16%、6人で28%、3人で61%、2人で95%。
 // 誰かがレイズしていれば絞る(10人なら約半分、2人なら7割)
 const line=(n,raises=0)=>Math.min(1,2.05*Math.pow(n,-1.11))*(raises?.42+.56/n:1);
-// 人数を考慮した勝率。n人の勝率を1対1の勝率に換算し、どの人数でも50%が平均になる
-const adjust=(eq,n)=>eq<=0?0:eq>=1?1:eq*(n-1)/(eq*(n-1)+1-eq);
+// 席の有利さ。フロップ以降に自分より先に行動する相手の割合(1なら最後に行動して有利、0なら最初に行動して不利)
+const place=(btn,size,i,live)=>{const o=j=>(j-btn-1+size)%size,opp=live.filter(j=>j!==i);return opp.length?opp.filter(j=>o(j)<o(i)).length/opp.length:.5};
+const placeOf=(G,i)=>place(G.btn,G.p.length,i,G.p.map((p,j)=>j).filter(j=>!G.p[j].folded));
+// 残り人数とポジションに応じた、プリフロップの参加基準(最初に行動する席は2割減、最後なら1.5割増)
+const standard=(G,i,raises=0)=>Math.min(1,line(alive(G).length+(G.p[i].folded?1:0),raises)*(.8+.35*placeOf(G,i)));
+const posName=(btn,n,i)=>{const o=(i-btn+n)%n;return n===2?['BTN','BB'][o]:o<3?['BTN','SB','BB'][o]:o===3&&n>5?'UTG':n-o<4?['','CO','HJ','LJ'][n-o]:'UTG+'+(o-3)};
+// 人数とポジションを考慮した勝率。n人の勝率を1対1の勝率に換算し、どの人数でも50%が平均になる。
+// pos は席の有利さ。同じ50%でも、最後に行動する席なら54%、最初なら46%と見る(0.5なら補正なし)
+const adjust=(eq,n,pos=.5)=>{if(eq<=0||eq>=1)return Math.min(1,Math.max(0,eq));const x=eq*(n-1)*Math.pow(.85,1-2*pos);return x/(x+1-eq)};
 const seatOf=name=>({name,stack:START,buy:START});
 function create(names){return{p:names.map(seatOf),btn:-1,hand:0,phase:'end',flopN:0}}
 // 卓の人数を変える。残る人のチップはそのまま。ハンドの合間に呼ぶ
@@ -200,7 +207,7 @@ function legal(G,i=G.turn){
 }
 // a: 'fold' | 'call'(チェックを含む) | 'raise'。to はそのラウンドの合計額
 function act(G,a,to,trick){
-  const i=G.turn,p=G.p[i],L=legal(G),pre=!G.street,wide=line(alive(G).length);
+  const i=G.turn,p=G.p[i],L=legal(G),pre=!G.street,wide=standard(G,i);
   if(G.phase!=='play'||i<0)throw Error('手番ではありません');
   if(trick)p.tricks.push(trick);p.kind=a;
   if(a==='fold'){p.folded=true;p.last='フォールド'}
@@ -275,7 +282,8 @@ function analyze(G,i,{sims=700,bluff=.1,extra=0,rng=Math.random}={}){
         // すでに強さを見せた相手は簡単には降りない。まだ何もしていない相手は、残りの人数で守りを分担する
         const solid=nb?p.ro<.6:p.rp<1;return Math.max(solid?(nb?.62:.78):.03,!nb&&x<=LIMIT?loose(G):0,1-Math.pow(1-odds,1/(solid?1:Math.sqrt(k))))})}});
   const sum=opts.map(()=>0),hx=new Int16Array(m),hy=new Int16Array(m),pc=new Float32Array(m),cmp=new Int8Array(m);let eq=0;
-  const others=P.filter((p,j)=>j!==i),realize=nb===5||!me.stack?1:nb?.95:.86;
+  const others=P.filter((p,j)=>j!==i),// 賭けが残っているか。残っていれば、後に行動する席ほど勝率どおりの利益を得やすい
+    seat=me.stack&&opp.some(j=>P[j].stack)?placeOf(G,i):.5,realize=nb===5||!me.stack?1:nb?.9+.1*seat:.78+.16*seat;
   for(let t=0;t<sims;t++){
     used.fill(0);const pick=()=>{let c;do c=rest[Math.floor(rng()*R)];while(used[c]);used[c]=1;return c};
     for(let z=0;z<m;z++){const p=P[opp[z]],any=rng()<bluff;
@@ -301,9 +309,9 @@ function analyze(G,i,{sims=700,bluff=.1,extra=0,rng=Math.random}={}){
   }
   opts.forEach((o,k)=>{if(o.a!=='fold')o.ev=sum[k]/sims});
   // プリフロップで、レイズが1回までの安い勝負なら、参加するかどうかは人数に応じた基準で決める
-  const rank=PRE[me.cards[0]*52+me.cards[1]],std=!nb&&G.raises<2&&L.call>0&&L.call<=LIMIT?line(m+1,G.raises):0,join=std?rank<=std:null;
+  const rank=PRE[me.cards[0]*52+me.cards[1]],std=!nb&&G.raises<2&&L.call>0&&L.call<=LIMIT?standard(G,i,G.raises):0,join=std?rank<=std:null;
   const best=choose(opts.filter(o=>!(extra&&o.to===extra&&o.a==='raise'&&opts.length>3)),join);
-  return{eq:eq/sims,adj:adjust(eq/sims,m+1),need:L.call/(total+L.call),call:L.call,opts,best,opps:m,rank,std,join};
+  return{eq:eq/sims,adj:adjust(eq/sims,m+1,seat),seat,need:L.call/(total+L.call),call:L.call,opts,best,opps:m,rank,std,join};
 }
 // 期待値が最大の手を選ぶ。join が false なら降り、true なら大きく損をしない限り降りない
 function choose(opts,join){
@@ -345,13 +353,13 @@ function realEquities(hands,board,dead=[],rng=Math.random){
   else for(let k=0;k<20000;k++){for(let j=0;j<5;j++){const q=j+Math.floor(rng()*(rest.length-j));[rest[j],rest[q]]=[rest[q],rest[j]];b[j]=rest[j]}one()}
   return[...w].map(x=>x/t);
 }
-return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,line,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
+return{SB,BB,START,RANKS,PRE,evaluate,catName,create,resize,newHand,line,standard,place,posName,adjust,realEquities,legal,act,deal,pot,analyze,decide,shuffle};
 })();
 if(typeof module!=='undefined')module.exports=Engine;
 </script>
 <script>
 {
-const VERSION='6'; // 更新するたびに sw.js の番号とそろえて上げる
+const VERSION='7'; // 更新するたびに sw.js の番号とそろえて上げる
 const E=Engine,$=id=>document.getElementById(id),KEY='poker-ai-trainer';
 const BOTS=[['ルビー','#e5484d'],['コハク','#f0a020'],['ヒスイ','#2fae78'],['アオイ','#3b8eea'],['サンゴ','#ff8f7a'],['スミレ','#9a6be0'],['モモ','#f07ab0'],['ギン','#b4c3c8'],['ソラ','#6fd3ea']];
 const SUIT=['♠','♥','♦','♣'],SC=['s','h','dd','c'],DELAY=[1400,800,400,120],SP=['ゆっくり','ふつう','速い','最速'];
@@ -370,9 +378,11 @@ function robot(i){const c=BOTS[i-1][1],k=i%3;
   const ant=['<path d="M20 11V5" stroke="#fff" stroke-width="2"/><circle cx="20" cy="4" r="3"/>','<path d="M12 11 9 4M28 11l3-7" stroke="#fff" stroke-width="2"/><circle cx="9" cy="4" r="2.4"/><circle cx="31" cy="4" r="2.4"/>','<path d="M13 11q7-11 14 0z"/>'][Math.floor((i-1)/3)];
   return`<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="${c}">${ant}<rect x="1" y="18" width="5" height="10" rx="2"/><rect x="34" y="18" width="5" height="10" rx="2"/><rect x="4" y="10" width="32" height="28" rx="9"/></g><rect x="8" y="15" width="24" height="15" rx="6" fill="#04262e"/><g fill="#fff">${eyes}</g></svg>`}
 
+const posAt=i=>E.posName(st.G.btn,st.G.p.length,i);
+const order=x=>x===1?'最後に行動':x===0?'最初に行動':'中間の順番';
 function seat(i){const G=st.G,p=G.p[i],end=G.phase==='end',open=end&&(p.shown||st.cfg.show),won=end&&p.won;
   const trick=open&&p.tricks.includes('bluff')?'ブラフ':open&&p.tricks.includes('trap')?'わな':'';
-  const label=won?'+'+nf(p.won):trick||p.last;
+  const label=won?'+'+nf(p.won):trick||p.last||(end?'':posAt(i));
   const cs=open?p.cards.map(card).join(''):p.folded||end?'':'<span class="k back"></span><span class="k back"></span>';
   return`<div class="seat ${p.folded?'out':''} ${p.kind==='raise'||trick?'raise':''} ${G.turn===i?'turn':''} ${won?'win':''}"><div class="face">${robot(i)}${G.btn===i?'<span class="d">D</span>':''}<div class="hole mini">${cs}</div></div><div class="plate"><b>${p.name}</b><br>${nf(p.stack)}<span class="act">${label}</span></div></div>`}
 // 席の場所(左下から時計回りに 1〜9)。人数が少ないときも卓を囲むように散らす
@@ -388,7 +398,8 @@ function draw(){
   $('msg').textContent=end?G.result.map(r=>`${G.p[r.i].name}が獲得${r.cat?`(${r.cat})`:''}`).slice(0,2).join('、'):['プリフロップ','フロップ','ターン','リバー'][G.street];
   $('me').className=me.folded?'out':'';$('mine').innerHTML=me.cards.map(card).join('');
   const made=G.board.length?E.catName(E.evaluate([...me.cards,...G.board])):'';
-  $('info').innerHTML=`あなた${G.btn===0?'<span class="d">D</span>':''}<br><b>${nf(me.stack)}</b><br>${[made,me.last].filter(Boolean).join(' ・ ')}`;
+  const live=G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pl=me.folded||live.length<2?'':`(${order(E.place(G.btn,G.p.length,0,live))})`;
+  $('info').innerHTML=`あなた ・ ${posAt(0)}${G.street||!pl?pl:''}${G.btn===0?'<span class="d">D</span>':''}<br><b>${nf(me.stack)}</b><br>${[made,me.last].filter(Boolean).join(' ・ ')}`;
   $('play').hidden=!my;$('wait').hidden=my||end;$('end').hidden=!end;
   if(my)drawPlay();
   if(!my&&!end){$('waitT').textContent=me.folded?'降りました。AI同士の勝負が続いています。':G.turn>0?`${G.p[G.turn].name}が考えています`:'次のカードを配ります';$('bSkip').hidden=!me.folded}
@@ -422,25 +433,26 @@ function hint(on){
   $('bHint').hidden=on;
   if(!on){$('hintT').textContent='あなたの番です。';return}
   ana??=think();const a=ana;
-  $('hintT').innerHTML=`補正勝率 <b>${pc(a.adj)}</b>(平均50%) ・ 最善手 <b>${name(a.best,a.call)}</b><br>単純な勝率 ${pc(a.eq)}(${a.opps+1}人)${a.call?` ・ コールに必要 ${pc(a.need)}`:''}${a.std?`<br>手札は上位${top(a.rank)}(参加の目安 ${top(a.std)})`:''}`;
+  $('hintT').innerHTML=`補正勝率 <b>${pc(a.adj)}</b>(平均50%) ・ 最善手 <b>${name(a.best,a.call)}</b><br>単純な勝率 ${pc(a.eq)}(${a.opps+1}人)${a.call?` ・ コールに必要 ${pc(a.need)}`:''}${a.std?`<br>手札は上位${top(a.rank)}(${posAt(0)}の参加の目安 ${top(a.std)})`:''}`;
 }
 function play(a,to){
   if(st.G.turn!==0)return;
   const r=think(a==='raise'?to:0),mine=r.opts.find(o=>o.a===a&&(a!=='raise'||o.to===to)),loss=Math.max(0,r.best.ev-mine.ev),cheap=loss<E.BB*.15||loss<E.pot(st.G)*.04,edge=r.std*.25,
     ok=r.std?(a==='fold')===(r.best.a==='fold')?cheap:Math.abs(r.rank-r.std)<edge:cheap;
-  st.rev.push({s:st.G.street,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,bev:r.best.ev,ok});
+  st.rev.push({s:st.G.street,pos:posAt(0),seat:r.seat,did:name(mine,r.call),best:name(r.best,r.call),eq:r.eq,adj:r.adj,n:r.opps+1,rank:r.std?r.rank:0,std:r.std,need:r.need,ev:mine.ev,bev:r.best.ev,ok});
   const s=st.stats;s.dec++;s.good+=ok;s.loss+=ok?0:loss;
   ana=null;const G=st.G;E.act(G,a,to);note(0);after();
 }
 function drawEnd(){
   const me=st.G.p[0],d=me.stack-me.start;
   $('endT').textContent=`このハンドの収支 ${sg(d)}`;
-  $('rev').innerHTML=st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.ok?'良い判断':`最善は${r.best}`}</b><br>${r.adj==null?'':`補正勝率 ${pc(r.adj)} ・ `}単純な勝率 ${pc(r.eq)}${r.n?`(${r.n}人)`:''}${r.need?` / 必要 ${pc(r.need)}`:''}${r.std?`<br>手札は上位${top(r.rank)}(参加の目安 ${top(r.std)})`:''}<br>期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>';
+  $('rev').innerHTML=st.rev.map(r=>`<li>${['プリフロップ','フロップ','ターン','リバー'][r.s]}: ${r.did} <b class="${r.ok?'ok':''}">${r.ok?'良い判断':`最善は${r.best}`}</b><br>${r.adj==null?'':`補正勝率 ${pc(r.adj)} ・ `}単純な勝率 ${pc(r.eq)}${r.n?`(${r.n}人)`:''}${r.need?` / 必要 ${pc(r.need)}`:''}${r.std?`<br>手札は上位${top(r.rank)}(${r.pos||''}${r.pos?'の':''}参加の目安 ${top(r.std)})`:''}<br>期待値 ${bb(r.ev)}${r.ok?'':`(最善 ${bb(r.bev)})`}</li>`).join('')||'<li>判断の機会はありませんでした。</li>';
 }
 const ST=['プリフロップ','フロップ','ターン','リバー'];
 // リプレイ用の記録。ラウンドの始めに、それぞれの視点で、その時点に分かる情報だけの推定勝率を残す
 function mark(){const G=st.G,c=st.rec;if(!c||G.phase==='end'||c.st.length>G.street)return;
-  c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),est:G.p.map((_,i)=>E.analyze(G,i,{sims:i?1000:3000,bluff:st.cfg.bluff/100}).eq),acts:{}})}
+  const all=G.p.map((_,i)=>E.analyze(G,i,{sims:i?1000:3000,bluff:st.cfg.bluff/100}));
+  c.st.push({live:G.p.map((p,i)=>i).filter(i=>!G.p[i].folded),pot:E.pot(G),...Object.fromEntries(['eq','seat'].map((k,_,a)=>[k==='eq'?'est':k,all.map(x=>x[k])])),acts:{}})}
 function note(i,trick){const c=st.rec;if(!c)return;const p=st.G.p[i],a=c.st[c.st.length-1].acts;(a[i]??=[]).push(p.last.replace('全 ','オールイン ')+(trick==='bluff'?'(ブラフ)':trick==='trap'?'(わな)':''))}
 function archive(){const G=st.G,c=st.rec;if(!c)return;c.board=[...G.board];c.nets=G.p.map(p=>p.stack-p.start);c.win=G.result.map(r=>r.i);st.hist.push(c);st.hist=st.hist.slice(-30);st.rec=null}
 function after(){if(st.G.phase==='end'){st.stats.n++;skip=false;archive()}else mark();save();draw();go()}
@@ -473,8 +485,9 @@ $('dStats').onclose=()=>delete $('bReset').dataset.sure;
 
 // ===== リプレイ =====
 let ri=0,rs=0,rv=0; // 見ているハンド、ラウンド、参加者
-const adjOn=()=>st.cfg.adj!==false,view=(eq,n)=>eq==null?null:adjOn()?E.adjust(eq,n):eq;
-const estAt=(c,k,v)=>{const s=c.st[k],e=Array.isArray(s.est)?s.est[v]:v?null:s.est;return view(e,s.live.length+(s.live.includes(v)?0:1))}; // 以前の版の記録には自分の分しかない
+const adjOn=()=>st.cfg.adj!==false,view=(eq,n,pos)=>eq==null?null:adjOn()?E.adjust(eq,n,pos):eq;
+const seatAt=(c,k,v)=>c.st[k].seat?.[v]??E.place(c.btn,c.names.length,v,c.st[k].live);
+const estAt=(c,k,v)=>{const s=c.st[k],e=Array.isArray(s.est)?s.est[v]:v?null:s.est;return view(e,s.live.length+(s.live.includes(v)?0:1),seatAt(c,k,v))}; // 以前の版の記録には自分の分しかない
 // v の視点で並べた参加者と、それぞれの実際の勝率。v が降りた後は「降りなかった場合」として加える
 const realAt=(c,k,v)=>{const s=c.st[k],in_=s.live.includes(v),key=in_?'live':v;s.eqs??={};
   const ids=in_?s.live:[v,...s.live];
@@ -490,12 +503,12 @@ function drawRep(){
   $('rPrev').disabled=!ri;$('rNext').disabled=ri===st.hist.length-1;
   for(const b of $('mode').children)b.setAttribute('aria-pressed',(b.dataset.m==='1')===adjOn());
   $('who').innerHTML=c.names.map((t,i)=>`<button data-v="${i}" aria-pressed="${i===rv}">${i?robot(BOTS.findIndex(b=>b[0]===t)+1):'<i>YOU</i>'}${t}</button>`).join('');$('who').scrollLeft=x0;
-  $('rMine').innerHTML=c.cards[rv].map(card).join('')+`<p><b>${c.names[rv]}</b>${net==null?'':` ・ 収支 ${sg(net)}`}<br>${foldAt<0?'最後まで残る':ST[foldAt]+'でフォールド'}</p>`;
+  $('rMine').innerHTML=c.cards[rv].map(card).join('')+`<p><b>${c.names[rv]}</b> ・ ${E.posName(c.btn,c.names.length,rv)}${net==null?'':` ・ 収支 ${sg(net)}`}<br>${foldAt<0?'最後まで残る':ST[foldAt]+'でフォールド'}</p>`;
   $('tabs').innerHTML=ST.map((t,k)=>{const x=c.st[k],e=x?estAt(c,k,rv):null;return`<button data-k="${k}" aria-pressed="${k===rs}" ${x?'':'disabled'}>${t}<b>${e==null?'–':pc(e)}</b>${x?`実際 ${pc(realAt(c,k,rv).own)}`:'なし'}</button>`}).join('');
   $('rBoard').innerHTML=n?c.board.slice(0,n).map((x,k)=>card(x).replace('class="k',`class="k${k>=(rs>1?n-1:0)?' new':''}`)).join(''):'<p>場札はまだありません。</p>';
   const opp=ids.length-1,diff=prev==null?0:Math.round(est*100)-Math.round(prev*100);
-  $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人。${est==null?'前の版で記録したハンドのため、AIの推定勝率はありません。':prev!=null?`推定は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:adjOn()?'50%なら、この人数での平均的な強さです。':`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?`${c.names[rv]}は降りています(降りなかった場合の勝率)。`:''}`;
-  $('rHands').innerHTML=ids.map((i,z)=>({i,z})).sort((a,b)=>eq[b.z]-eq[a.z]).map(({i,z})=>`<li data-v="${i}" class="${s.live.includes(i)?'':'gone'} ${i===rv?'me':''}"><span>${c.names[i]}</span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+'<br>':''}${(s.acts[i]||[]).join(' → ')}</span><b>${pc(eq[z])}</b></li>`).join('');
+  $('rNote').textContent=`ポット ${nf(s.pot)}、相手は${opp}人で${c.names[rv]}は${order(E.place(c.btn,c.names.length,rv,s.live))}。${est==null?'前の版で記録したハンドのため、AIの推定勝率はありません。':prev!=null?`推定は前のラウンドから${diff>0?'+':diff<0?'−':'±'}${Math.abs(diff)}ポイント。`:adjOn()?'50%なら平均的な強さです。':`全員が互角なら${pc(1/(opp+1))}です。`}${out>=0&&rs>=out?`${c.names[rv]}は降りています(降りなかった場合の勝率)。`:''}`;
+  $('rHands').innerHTML=ids.map((i,z)=>({i,z})).sort((a,b)=>eq[b.z]-eq[a.z]).map(({i,z})=>`<li data-v="${i}" class="${s.live.includes(i)?'':'gone'} ${i===rv?'me':''}"><span>${c.names[i]}<br><small>${E.posName(c.btn,c.names.length,i)}</small></span><span class="mini">${c.cards[i].map(card).join('')}</span><span>${n?E.catName(E.evaluate([...c.cards[i],...c.board.slice(0,n)]))+'<br>':''}${(s.acts[i]||[]).join(' → ')}</span><b>${pc(eq[z])}</b></li>`).join('');
   drawChart();
 }
 function drawChart(){
